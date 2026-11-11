@@ -6571,6 +6571,7 @@ final class MapOptions extends _Value {
     this.eventMask,
     this.tileCacheEnabled,
     this.fallbackFontFaces = '',
+    this.localIdeographFontFamily = '',
   });
 
   /// The map's first size, and its scale factor. The scale factor stays fixed
@@ -6596,6 +6597,11 @@ final class MapOptions extends _Value {
   /// after the style's own font faces. Empty for none.
   final String fallbackFontFaces;
 
+  /// The Android font family that draws CJK ideographs on the device instead of
+  /// downloading them from the style's glyph URL. Empty disables local
+  /// ideograph rendering. Other platforms ignore it.
+  final String localIdeographFontFamily;
+
   /// A copy of this value with the given members replaced.
   MapOptions copyWith({
     LogicalExtent? initialExtent,
@@ -6604,6 +6610,7 @@ final class MapOptions extends _Value {
     RuntimeEventFlag? eventMask,
     bool? tileCacheEnabled,
     String? fallbackFontFaces,
+    String? localIdeographFontFamily,
   }) => MapOptions(
     initialExtent: initialExtent ?? this.initialExtent,
     mapMode: mapMode ?? this.mapMode,
@@ -6611,6 +6618,8 @@ final class MapOptions extends _Value {
     eventMask: eventMask ?? this.eventMask,
     tileCacheEnabled: tileCacheEnabled ?? this.tileCacheEnabled,
     fallbackFontFaces: fallbackFontFaces ?? this.fallbackFontFaces,
+    localIdeographFontFamily:
+        localIdeographFontFamily ?? this.localIdeographFontFamily,
   );
 
   @override
@@ -6621,6 +6630,7 @@ final class MapOptions extends _Value {
     eventMask,
     tileCacheEnabled,
     fallbackFontFaces,
+    localIdeographFontFamily,
   ];
   @override
   String toString() => _describe('MapOptions', const [
@@ -6630,6 +6640,7 @@ final class MapOptions extends _Value {
     'eventMask',
     'tileCacheEnabled',
     'fallbackFontFaces',
+    'localIdeographFontFamily',
   ]);
 }
 

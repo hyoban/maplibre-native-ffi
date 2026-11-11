@@ -1052,6 +1052,7 @@ pub struct mln_map_options {
     pub event_mask: mln_runtime_event_flags,
     pub tile_cache_enabled: bool,
     pub fallback_font_faces: mln_buffer_view,
+    pub local_ideograph_font_family: mln_buffer_view,
 }
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]

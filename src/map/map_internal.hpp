@@ -69,6 +69,8 @@ struct MapObject {
   bool tile_cache_enabled = true;
   // Fixed at creation; the style applies them to every style it loads.
   std::string fallback_font_faces;
+  // Fixed at creation; the renderer uses it for local CJK glyphs on Android.
+  std::string local_ideograph_font_family;
   // Width and height follow resize on the runtime worker; scale_factor is
   // fixed at creation, so map_scale_factor() may read it from any thread.
   mln_logical_extent logical_extent{256, 256, 1.0};

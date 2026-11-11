@@ -239,6 +239,12 @@ typedef struct mln_map_options {
    * the style's own font faces. Empty for none.
    */
   mln_buffer_view fallback_font_faces;
+  /**
+   * The Android font family that draws CJK ideographs on the device instead
+   * of downloading them from the style's glyph URL. Empty disables local
+   * ideograph rendering. Other platforms ignore it.
+   */
+  mln_buffer_view local_ideograph_font_family;
 } mln_map_options;
 
 /** A point on the screen, in logical pixels from the map's top-left corner. */

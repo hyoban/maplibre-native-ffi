@@ -5284,6 +5284,15 @@ bool mln_ts_write_map_options(
     if (!mln_ts_read_text_view(call, member, &out->fallback_font_faces, child))
       return false;
   }
+  if (!mln_ts_member(call, value, "localIdeographFontFamily", &member))
+    return false;
+  mln_ts_path(child, sizeof child, path, "localIdeographFontFamily");
+  if (!mln_ts_is_absent(call, member)) {
+    if (!mln_ts_read_text_view(
+          call, member, &out->local_ideograph_font_family, child
+        ))
+      return false;
+  }
   return true;
 }
 

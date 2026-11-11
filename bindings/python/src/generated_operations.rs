@@ -2501,6 +2501,8 @@ fn generated_input_mln_map_options<'py>(
         raw.fields |= sys::MLN_MAP_OPTION_TILE_CACHE_ENABLED;
     }
     raw.fallback_font_faces = storage.buffer(value.getattr("fallback_font_faces")?, true)?;
+    raw.local_ideograph_font_family =
+        storage.buffer(value.getattr("local_ideograph_font_family")?, true)?;
     Ok(raw)
 }
 

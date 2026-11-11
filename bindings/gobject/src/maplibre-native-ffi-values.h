@@ -7253,6 +7253,34 @@ void maplibre_native_ffi_map_options_set_fallback_font_faces(
   MaplibreNativeFfiMapOptions* self, const char* value
 );
 
+/**
+ * MaplibreNativeFfiMapOptions:local-ideograph-font-family: (setter set_local_ideograph_font_family) (getter get_local_ideograph_font_family)
+ *
+ * The Android font family that draws CJK ideographs on the device instead of
+ * downloading them from the style's glyph URL. Empty disables local ideograph
+ * rendering. Other platforms ignore it.
+ */
+/**
+ * maplibre_native_ffi_map_options_get_local_ideograph_font_family: (get-property local-ideograph-font-family)
+ *
+ * Gets `MaplibreNativeFfiMapOptions:local-ideograph-font-family`.
+ *
+ * Returns: (transfer none): the text
+ */
+const char* maplibre_native_ffi_map_options_get_local_ideograph_font_family(
+  MaplibreNativeFfiMapOptions* self
+);
+
+/**
+ * maplibre_native_ffi_map_options_set_local_ideograph_font_family: (set-property local-ideograph-font-family)
+ * @value: the UTF-8 text
+ *
+ * Sets `MaplibreNativeFfiMapOptions:local-ideograph-font-family`.
+ */
+void maplibre_native_ffi_map_options_set_local_ideograph_font_family(
+  MaplibreNativeFfiMapOptions* self, const char* value
+);
+
 GType maplibre_native_ffi_map_projection_camera_result_get_type(
   void
 ) G_GNUC_CONST;

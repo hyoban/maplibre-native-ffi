@@ -3470,6 +3470,10 @@ type MapOptions struct {
 	// a style's font-faces, which every font stack uses after the style's own font
 	// faces. Empty for none.
 	FallbackFontFaces string
+	// The Android font family that draws CJK ideographs on the device instead of
+	// downloading them from the style's glyph URL. Empty disables local ideograph
+	// rendering. Other platforms ignore it.
+	LocalIdeographFontFamily string
 }
 
 func nativeMapOptions(input MapOptions, arena *bindingArena) C.mln_map_options {
@@ -3482,6 +3486,7 @@ func nativeMapOptions(input MapOptions, arena *bindingArena) C.mln_map_options {
 	bindingMasked(&raw.fields, C.MLN_MAP_OPTION_EVENT_MASK, &raw.event_mask, input.EventMask, arena, bindingNumber[RuntimeEventFlag, C.mln_runtime_event_flags])
 	bindingMasked(&raw.fields, C.MLN_MAP_OPTION_TILE_CACHE_ENABLED, &raw.tile_cache_enabled, input.TileCacheEnabled, arena, bindingBool[bool, C.bool])
 	raw.fallback_font_faces = C.mln_buffer_view{data: arena.bytes([]byte(input.FallbackFontFaces)), size: C.size_t(len(input.FallbackFontFaces))}
+	raw.local_ideograph_font_family = C.mln_buffer_view{data: arena.bytes([]byte(input.LocalIdeographFontFamily)), size: C.size_t(len(input.LocalIdeographFontFamily))}
 	return raw
 }
 

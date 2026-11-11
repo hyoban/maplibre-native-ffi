@@ -7,6 +7,12 @@
 #include "render/texture_session.hpp"
 
 #ifdef __ANDROID__
+#include <jni/jni.hpp>
+
+#include "attach_env.hpp"
+#include "bitmap.hpp"
+#include "jni.hpp"
+#include "local_glyph_rasterizer_jni.hpp"
 #include "platform/android/asset_manager.hpp"
 #include "platform/android/frame_pacer.hpp"
 #include "platform/android/i18n.hpp"
@@ -31,6 +37,9 @@ auto mln_android_init(
     auto& env = *static_cast<JNIEnv*>(jni_env);
     mln::platform::android::initialize_java_vm(env);
     mln::platform::android::initialize_i18n(env);
+    mln::android::theJVM = &jni::GetJavaVM(env);
+    mln::android::Bitmap::registerNative(env);
+    mln::android::LocalGlyphRasterizer::registerNative(env);
 
     const auto* asset_error =
       mln::platform::android_retain_asset_manager(jni_env, context);

@@ -77,6 +77,26 @@ function(mln_ffi_link_rust_platform target)
       "CARGO_TARGET_${rust_target_env}_LINKER=${rust_linker}"
       "CARGO_TARGET_${rust_target_env}_AR=${CMAKE_AR}"
       "CARGO_TARGET_DIR=${MLN_FFI_CARGO_TARGET_DIR}")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    # Android links this static library into the shipped map runtime. Optimize
+    # it for size and
+    # abort at the non-unwinding C boundary. Remap build-machine paths that Rust
+    # otherwise keeps
+    # in panic locations inside the final APK.
+    list(APPEND rust_environment "CARGO_PROFILE_RELEASE_OPT_LEVEL=s"
+         "CARGO_PROFILE_RELEASE_PANIC=abort")
+    set(android_rust_flags
+        "--remap-path-prefix=${PROJECT_SOURCE_DIR}=maplibre-native-ffi")
+    if(DEFINED ENV{CARGO_HOME})
+      string(APPEND android_rust_flags
+             " --remap-path-prefix=$ENV{CARGO_HOME}=cargo")
+    endif()
+    if(DEFINED ENV{RUSTUP_HOME})
+      string(APPEND android_rust_flags
+             " --remap-path-prefix=$ENV{RUSTUP_HOME}=rustup")
+    endif()
+    list(APPEND rust_environment "RUSTFLAGS=${android_rust_flags}")
+  endif()
   # Emscripten rejects mixing objects that carry atomics with objects that do
   # not under shared memory, and rustup ships no wasm32-unknown-emscripten std
   # built with atomics, so std is rebuilt from source. -Zbuild-std is

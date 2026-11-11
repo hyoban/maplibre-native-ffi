@@ -5409,6 +5409,10 @@ pub const MapOptions = struct {
     /// as in a font face of a style's `font-faces`, which every font stack uses
     /// after the style's own font faces. Empty for none.
     fallback_font_faces: []const u8 = &.{},
+    /// The Android font family that draws CJK ideographs on the device instead
+    /// of downloading them from the style's glyph URL. Empty disables local
+    /// ideograph rendering. Other platforms ignore it.
+    local_ideograph_font_family: []const u8 = &.{},
     pub fn toNative(self: MapOptions) status.Error!c.mln_map_options {
         var raw = std.mem.zeroes(c.mln_map_options);
         raw.fields = 0;
@@ -5419,6 +5423,7 @@ pub const MapOptions = struct {
         marshal.present(&raw.fields, c.MLN_MAP_OPTION_EVENT_MASK, &raw.event_mask, self.event_mask);
         marshal.present(&raw.fields, c.MLN_MAP_OPTION_TILE_CACHE_ENABLED, &raw.tile_cache_enabled, self.tile_cache_enabled);
         raw.fallback_font_faces = marshal.view(self.fallback_font_faces);
+        raw.local_ideograph_font_family = marshal.view(self.local_ideograph_font_family);
         return raw;
     }
 
@@ -5430,6 +5435,7 @@ pub const MapOptions = struct {
             .event_mask = if (raw.fields & c.MLN_MAP_OPTION_EVENT_MASK != 0) RuntimeEventFlag.fromNative(raw.event_mask) else null,
             .tile_cache_enabled = if (raw.fields & c.MLN_MAP_OPTION_TILE_CACHE_ENABLED != 0) raw.tile_cache_enabled else null,
             .fallback_font_faces = try marshal.copyView(allocator, raw.fallback_font_faces),
+            .local_ideograph_font_family = try marshal.copyView(allocator, raw.local_ideograph_font_family),
         };
     }
 };

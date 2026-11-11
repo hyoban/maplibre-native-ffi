@@ -1,4 +1,17 @@
 function(mln_ffi_configure_options)
+  # Match MapLibre Native's classic Android release: the application ships this
+  # whole shared
+  # library, so optimizing every engine and vendor object for size matters more
+  # than -O3's
+  # throughput. Full LTO and identical-code folding remove code across their
+  # static archives.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    add_compile_options($<$<CONFIG:Release>:-Oz> $<$<CONFIG:Release>:-flto>)
+    add_link_options(
+      $<$<CONFIG:Release>:-flto> $<$<CONFIG:Release>:-fuse-ld=lld>
+      $<$<CONFIG:Release>:LINKER:--icf=all>)
+  endif()
+
   set(MLN_WITH_CORE_ONLY ON CACHE BOOL "Build only MapLibre Native core" FORCE)
   set(MLN_WITH_GLFW OFF
       CACHE BOOL "Disable MapLibre Native GLFW platform" FORCE)

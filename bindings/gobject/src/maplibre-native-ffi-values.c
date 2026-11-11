@@ -8511,6 +8511,7 @@ struct _MaplibreNativeFfiMapOptions {
   MaplibreNativeFfiRuntimeEventFlag event_mask;
   gboolean tile_cache_enabled;
   char* fallback_font_faces;
+  char* local_ideograph_font_family;
 };
 
 enum {
@@ -8521,6 +8522,7 @@ enum {
   MAP_OPTIONS_PROP_EVENT_MASK,
   MAP_OPTIONS_PROP_TILE_CACHE_ENABLED,
   MAP_OPTIONS_PROP_FALLBACK_FONT_FACES,
+  MAP_OPTIONS_PROP_LOCAL_IDEOGRAPH_FONT_FAMILY,
   MAP_OPTIONS_N_PROPERTIES
 };
 
@@ -8533,6 +8535,7 @@ G_DEFINE_FINAL_TYPE(
 static void maplibre_native_ffi_map_options_finalize(GObject* object) {
   MaplibreNativeFfiMapOptions* self = MAPLIBRE_NATIVE_FFI_MAP_OPTIONS(object);
   g_free(self->fallback_font_faces);
+  g_free(self->local_ideograph_font_family);
   G_OBJECT_CLASS(maplibre_native_ffi_map_options_parent_class)
     ->finalize(object);
 }
@@ -8559,6 +8562,9 @@ static void maplibre_native_ffi_map_options_get_property(
       break;
     case MAP_OPTIONS_PROP_FALLBACK_FONT_FACES:
       g_value_set_string(value, self->fallback_font_faces);
+      break;
+    case MAP_OPTIONS_PROP_LOCAL_IDEOGRAPH_FONT_FAMILY:
+      g_value_set_string(value, self->local_ideograph_font_family);
       break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, pspec);
@@ -8600,6 +8606,11 @@ static void maplibre_native_ffi_map_options_set_property(
         self, g_value_get_string(value)
       );
       break;
+    case MAP_OPTIONS_PROP_LOCAL_IDEOGRAPH_FONT_FAMILY:
+      maplibre_native_ffi_map_options_set_local_ideograph_font_family(
+        self, g_value_get_string(value)
+      );
+      break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID(object, id, pspec);
   }
@@ -8633,6 +8644,10 @@ static void maplibre_native_ffi_map_options_class_init(
     );
   map_options_properties[MAP_OPTIONS_PROP_FALLBACK_FONT_FACES] =
     g_param_spec_string("fallback-font-faces", NULL, NULL, "", PROPERTY_FLAGS);
+  map_options_properties[MAP_OPTIONS_PROP_LOCAL_IDEOGRAPH_FONT_FAMILY] =
+    g_param_spec_string(
+      "local-ideograph-font-family", NULL, NULL, "", PROPERTY_FLAGS
+    );
   g_object_class_install_properties(
     object_class, MAP_OPTIONS_N_PROPERTIES, map_options_properties
   );
@@ -8642,6 +8657,7 @@ static void maplibre_native_ffi_map_options_init(
   MaplibreNativeFfiMapOptions* self
 ) {
   self->fallback_font_faces = g_strdup("");
+  self->local_ideograph_font_family = g_strdup("");
 }
 
 MaplibreNativeFfiMapOptions* maplibre_native_ffi_map_options_new(void) {
@@ -8793,6 +8809,29 @@ void maplibre_native_ffi_map_options_set_fallback_font_faces(
     );
 }
 
+const char* maplibre_native_ffi_map_options_get_local_ideograph_font_family(
+  MaplibreNativeFfiMapOptions* self
+) {
+  g_return_val_if_fail(MAPLIBRE_NATIVE_FFI_IS_MAP_OPTIONS(self), NULL);
+  return self->local_ideograph_font_family;
+}
+
+void maplibre_native_ffi_map_options_set_local_ideograph_font_family(
+  MaplibreNativeFfiMapOptions* self, const char* value
+) {
+  g_return_if_fail(MAPLIBRE_NATIVE_FFI_IS_MAP_OPTIONS(self));
+  char* previous = self->local_ideograph_font_family;
+  self->local_ideograph_font_family = g_strdup(value != NULL ? value : "");
+  gboolean changed =
+    g_strcmp0(previous, self->local_ideograph_font_family) != 0;
+  g_free(previous);
+  if (changed)
+    g_object_notify_by_pspec(
+      G_OBJECT(self),
+      map_options_properties[MAP_OPTIONS_PROP_LOCAL_IDEOGRAPH_FONT_FAMILY]
+    );
+}
+
 void maplibre_native_ffi_map_options_to_native(
   const MaplibreNativeFfiMapOptions* self, mln_map_options* out,
   MaplibreNativeFfiCall* call
@@ -8809,6 +8848,8 @@ void maplibre_native_ffi_map_options_to_native(
   out->tile_cache_enabled = (self->tile_cache_enabled) != FALSE;
   out->fallback_font_faces =
     maplibre_native_ffi_text_view(self->fallback_font_faces);
+  out->local_ideograph_font_family =
+    maplibre_native_ffi_text_view(self->local_ideograph_font_family);
 }
 
 G_DEFINE_BOXED_TYPE(

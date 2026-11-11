@@ -2498,8 +2498,14 @@ auto render_session_render_update_on_driver(
   }
   if (live->renderer == nullptr) {
     try {
+      std::optional<std::string> local_font_family;
+#ifdef __ANDROID__
+      if (!live->map_object->local_ideograph_font_family.empty()) {
+        local_font_family = live->map_object->local_ideograph_font_family;
+      }
+#endif
       live->renderer = std::make_unique<mln::Renderer>(
-        *backend, static_cast<float>(live->scale_factor), std::nullopt,
+        *backend, static_cast<float>(live->scale_factor), local_font_family,
         live->map_object->runtime_state->glyph_cache
       );
       if (!live->map_object->tile_cache_enabled) {

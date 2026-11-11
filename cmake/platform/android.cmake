@@ -1,5 +1,5 @@
 function(mln_ffi_configure_platform_dependencies target)
-  target_link_libraries(${target} INTERFACE android atomic log z)
+  target_link_libraries(${target} INTERFACE android atomic jnigraphics log z)
   mln_ffi_bundle_clang_cxx_runtime(${target} "${CMAKE_ANDROID_NDK}/NOTICE")
   if(ANDROID_ABI MATCHES "^(x86|x86_64|arm64-v8a)$")
     set(android_test_supported TRUE)
@@ -31,7 +31,10 @@ function(mln_ffi_configure_platform target)
 
   set(MLN_FFI_VENDOR_ANDROID_SOURCES
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/text/bidi.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/text/local_glyph_rasterizer.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/android/src/attach_env.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/android/src/bitmap.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/android/src/jni.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/android/MapLibreAndroid/src/cpp/text/local_glyph_rasterizer.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/i18n.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/png_writer.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/string_stdlib.cpp)
@@ -63,6 +66,7 @@ function(mln_ffi_configure_platform target)
     SYSTEM
     PRIVATE
       ${MLN_FFI_SOURCE_DIR}/platform/android/src
+      ${MLN_FFI_SOURCE_DIR}/platform/android/MapLibreAndroid/src/cpp/text
       ${MLN_FFI_SOURCE_DIR}/platform/default/include
       ${MLN_FFI_SOURCE_DIR}/vendor/icu/include)
 

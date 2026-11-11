@@ -771,6 +771,7 @@ final class mln_map_options extends Struct {
   @Bool()
   external bool tile_cache_enabled;
   external mln_buffer_view fallback_font_faces;
+  external mln_buffer_view local_ideograph_font_family;
 }
 
 final class mln_map_projection_camera_result extends Struct {

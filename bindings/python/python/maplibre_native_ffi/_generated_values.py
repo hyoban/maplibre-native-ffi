@@ -2610,6 +2610,12 @@ class MapOptions:
     after the style's own font faces. Empty for none.
     """
 
+    local_ideograph_font_family: str = ""
+    """The Android font family that draws CJK ideographs on the device instead
+    of downloading them from the style's glyph URL. Empty disables local
+    ideograph rendering. Other platforms ignore it.
+    """
+
     @classmethod
     def _from_native(cls, raw):
         return cls(
@@ -2619,6 +2625,7 @@ class MapOptions:
             event_mask=_maybe(RuntimeEventFlag, raw["event_mask"]),
             tile_cache_enabled=raw["tile_cache_enabled"],
             fallback_font_faces=raw["fallback_font_faces"],
+            local_ideograph_font_family=raw["local_ideograph_font_family"],
         )
 
 

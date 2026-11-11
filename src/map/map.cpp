@@ -1564,6 +1564,16 @@ auto validate_map_options(const mln_map_options* options) -> mln_status {
     }
   }
 
+  if (
+    options->local_ideograph_font_family.size > 0 &&
+    options->local_ideograph_font_family.data == nullptr
+  ) {
+    mln::core::set_thread_error(
+      "mln_map_options.local_ideograph_font_family must not be null"
+    );
+    return MLN_STATUS_INVALID_ARGUMENT;
+  }
+
   return MLN_STATUS_OK;
 }
 
@@ -3728,6 +3738,12 @@ auto create_map_start(
     owned_map->fallback_font_faces = std::string{
       static_cast<const char*>(effective.fallback_font_faces.data),
       effective.fallback_font_faces.size
+    };
+  }
+  if (effective.local_ideograph_font_family.size > 0) {
+    owned_map->local_ideograph_font_family = std::string{
+      static_cast<const char*>(effective.local_ideograph_font_family.data),
+      effective.local_ideograph_font_family.size
     };
   }
   owned_map->event_state = std::make_shared<MapEventState>();

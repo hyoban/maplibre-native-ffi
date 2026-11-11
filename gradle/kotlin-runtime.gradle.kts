@@ -301,11 +301,24 @@ val jvmRuntimePlan =
     .asText
     .get()
 @Suppress("UNCHECKED_CAST")
-val jvmClassifiers =
+val availableJvmClassifiers =
   (JsonSlurper().parseText(jvmRuntimePlan) as Map<String, Map<String, String>>).getOrDefault(
     runtimeBackend,
     emptyMap(),
   )
+val requestedJvmClassifiers =
+  providers.gradleProperty("maplibre.jvm.runtimeClassifiers").orNull?.split(',')?.toSet()?.takeIf {
+    availableJvmClassifiers.isNotEmpty()
+  }
+val unknownJvmClassifiers = requestedJvmClassifiers.orEmpty() - availableJvmClassifiers.keys
+
+check(unknownJvmClassifiers.isEmpty()) {
+  "Unknown $runtimeBackend JVM runtime classifiers: ${unknownJvmClassifiers.sorted().joinToString()}"
+}
+
+val jvmClassifiers = availableJvmClassifiers.filterKeys {
+  requestedJvmClassifiers == null || it in requestedJvmClassifiers
+}
 
 // The native library must come from the same release as the binding, so each
 // runtime requires the binding at exactly its own version, as Python's runtime

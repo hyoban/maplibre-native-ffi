@@ -2577,6 +2577,10 @@ pub struct MapOptions<'a> {
     /// as in a font face of a style's `font-faces`, which every font stack uses
     /// after the style's own font faces. Empty for none.
     pub fallback_font_faces: &'a str,
+    /// The Android font family that draws CJK ideographs on the device instead
+    /// of downloading them from the style's glyph URL. Empty disables local
+    /// ideograph rendering. Other platforms ignore it.
+    pub local_ideograph_font_family: &'a str,
 }
 impl<'a> MapOptions<'a> {
     pub fn new(initial_extent: LogicalExtent) -> Self {
@@ -2587,6 +2591,7 @@ impl<'a> MapOptions<'a> {
             event_mask: None,
             tile_cache_enabled: None,
             fallback_font_faces: Default::default(),
+            local_ideograph_font_family: Default::default(),
         }
     }
 }
@@ -2607,6 +2612,7 @@ impl<'a> ToNative<sys::mln_map_options> for MapOptions<'a> {
             raw.tile_cache_enabled = *item;
         }
         raw.fallback_font_faces = to_native(&self.fallback_font_faces, arena)?;
+        raw.local_ideograph_font_family = to_native(&self.local_ideograph_font_family, arena)?;
         Ok(raw)
     }
 }

@@ -44,4 +44,11 @@ public sealed record MapOptions
     /// none.
     /// </summary>
     public string FallbackFontFaces { get; init; } = "";
+
+    /// <summary>
+    /// The Android font family that draws CJK ideographs on the device instead
+    /// of downloading them from the style's glyph URL. Empty disables local
+    /// ideograph rendering. Other platforms ignore it.
+    /// </summary>
+    public string LocalIdeographFontFamily { get; init; } = "";
 }

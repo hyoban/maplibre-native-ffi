@@ -7853,6 +7853,12 @@ public data class MapOptions(
    * stack uses after the style's own font faces. Empty for none.
    */
   public val fallbackFontFaces: String = "",
+  /**
+   * The Android font family that draws CJK ideographs on the device instead of downloading them
+   * from the style's glyph URL. Empty disables local ideograph rendering. Other platforms ignore
+   * it.
+   */
+  public val localIdeographFontFamily: String = "",
 ) {
   @PublishedApi internal fun withMapMode(mapMode: MapMode): MapOptions = copy(mapMode = mapMode)
 
@@ -7870,6 +7876,10 @@ public data class MapOptions(
   @PublishedApi
   internal fun withFallbackFontFaces(fallbackFontFaces: String): MapOptions =
     copy(fallbackFontFaces = fallbackFontFaces)
+
+  @PublishedApi
+  internal fun withLocalIdeographFontFamily(localIdeographFontFamily: String): MapOptions =
+    copy(localIdeographFontFamily = localIdeographFontFamily)
 
   public companion object {
     /**

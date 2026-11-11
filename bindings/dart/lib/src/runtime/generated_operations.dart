@@ -2577,6 +2577,10 @@ Pointer<raw.mln_map_options> _writeMapOptions(
     value.fallbackFontFaces,
     arena,
   ).value;
+  result.ref.local_ideograph_font_family = nativeStringView(
+    value.localIdeographFontFamily,
+    arena,
+  ).value;
   return result;
 }
 

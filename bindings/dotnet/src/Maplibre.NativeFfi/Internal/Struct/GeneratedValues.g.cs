@@ -1078,6 +1078,10 @@ internal static unsafe class GeneratedValues
     internal static mln_map_options NativeMapOptions(MapOptions value, NativeCallScope scope)
     {
         Required(value.FallbackFontFaces, "MapOptions.FallbackFontFaces must not be null.");
+        Required(
+            value.LocalIdeographFontFamily,
+            "MapOptions.LocalIdeographFontFamily must not be null."
+        );
         var native = new mln_map_options();
         native.fields = 0;
         native.size = (uint)sizeof(mln_map_options);
@@ -1097,6 +1101,7 @@ internal static unsafe class GeneratedValues
             static present => (byte)(present ? 1 : 0)
         );
         native.fallback_font_faces = scope.Utf8(value.FallbackFontFaces);
+        native.local_ideograph_font_family = scope.Utf8(value.LocalIdeographFontFamily);
         return native;
     }
 

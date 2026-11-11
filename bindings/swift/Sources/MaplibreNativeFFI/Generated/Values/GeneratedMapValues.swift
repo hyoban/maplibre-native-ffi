@@ -1278,13 +1278,18 @@ public struct MapOptions: Equatable, Hashable, Sendable {
   /// as in a font face of a style's `font-faces`, which every font stack uses
   /// after the style's own font faces. Empty for none.
   public var fallbackFontFaces: String
+  /// The Android font family that draws CJK ideographs on the device instead of
+  /// downloading them from the style's glyph URL. Empty disables local
+  /// ideograph rendering. Other platforms ignore it.
+  public var localIdeographFontFamily: String
   public init(
     initialExtent: LogicalExtent,
     mapMode: MapMode = .init(rawValue: 0),
     fastPforEnabled: Bool = false,
     eventMask: RuntimeEventFlag? = nil,
     tileCacheEnabled: Bool? = nil,
-    fallbackFontFaces: String = ""
+    fallbackFontFaces: String = "",
+    localIdeographFontFamily: String = ""
   ) {
     self.initialExtent = initialExtent
     self.mapMode = mapMode
@@ -1292,6 +1297,7 @@ public struct MapOptions: Equatable, Hashable, Sendable {
     self.eventMask = eventMask
     self.tileCacheEnabled = tileCacheEnabled
     self.fallbackFontFaces = fallbackFontFaces
+    self.localIdeographFontFamily = localIdeographFontFamily
   }
 
   func nativeValue(arena: NativeInputArena) throws -> mln_map_options {
@@ -1310,6 +1316,7 @@ public struct MapOptions: Equatable, Hashable, Sendable {
         .tile_cache_enabled = item
     }
     raw.fallback_font_faces = arena.view(fallbackFontFaces)
+    raw.local_ideograph_font_family = arena.view(localIdeographFontFamily)
     return raw
   }
 }

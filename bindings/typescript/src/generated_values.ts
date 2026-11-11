@@ -1538,6 +1538,12 @@ export interface MapOptions {
    * style's own font faces. Empty for none.
    */
   fallbackFontFaces?: string;
+  /**
+   * The Android font family that draws CJK ideographs on the device instead of
+   * downloading them from the style's glyph URL. Empty disables local ideograph
+   * rendering. Other platforms ignore it.
+   */
+  localIdeographFontFamily?: string;
 }
 
 /**
