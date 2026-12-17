@@ -31,13 +31,26 @@ function(mln_ffi_add_maplibre_native)
   target_compile_definitions(mbgl-core PUBLIC MLN_SYMBOL_GUARDS=0)
 
   if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    execute_process(
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/scripts/minify-gl-shaders.py"
+        "${MLN_FFI_SOURCE_DIR}/include/mln/shaders/gl"
+        "${PROJECT_BINARY_DIR}/shader_overrides/mln/shaders/gl"
+      RESULT_VARIABLE shader_minify_rc)
+    if(NOT shader_minify_rc EQUAL 0)
+      message(FATAL_ERROR "Failed to minify OpenGL shaders")
+    endif()
     target_compile_definitions(
       mbgl-core
       PUBLIC MLN_DISABLE_EXTRA_SHADERS MLN_DISABLE_ACTION_JOURNAL)
     target_include_directories(
       mbgl-core
       BEFORE
-      PRIVATE "${PROJECT_SOURCE_DIR}/src/overrides")
+      PRIVATE
+        "${PROJECT_BINARY_DIR}/shader_overrides"
+        "${PROJECT_SOURCE_DIR}/src/overrides")
   endif()
 
   if(MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")

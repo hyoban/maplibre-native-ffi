@@ -235,6 +235,26 @@ index 7bc9784..baed2ee 100644
  
              throw std::runtime_error("Error creating the EGL context object.\n");
          }
+diff --git a/src/mln/annotation/annotation_manager.cpp b/src/mln/annotation/annotation_manager.cpp
+index b3b35e1..728aaad 100644
+--- a/src/mln/annotation/annotation_manager.cpp
++++ b/src/mln/annotation/annotation_manager.cpp
+@@ -32,9 +32,15 @@ namespace mln {
+ 
+ using namespace style;
+ 
++#if defined(MLN_LEGACY_ANNOTATIONS_DISABLED)
++const std::string AnnotationManager::SourceID;
++const std::string AnnotationManager::PointLayerID;
++const std::string AnnotationManager::ShapeLayerID;
++#else
+ const std::string AnnotationManager::SourceID = "org.maplibre.annotations";
+ const std::string AnnotationManager::PointLayerID = "org.maplibre.annotations.points";
+ const std::string AnnotationManager::ShapeLayerID = "org.maplibre.annotations.shape.";
++#endif
+ 
+ AnnotationManager::AnnotationManager(Style& style_)
+     : style(style_) {}
 diff --git a/src/mln/gfx/rendering_stats.cpp b/src/mln/gfx/rendering_stats.cpp
 index 1cc9b20..5b948b2 100644
 --- a/src/mln/gfx/rendering_stats.cpp
@@ -366,6 +386,51 @@ index 90012e1..1e96363 100644
  
  #if MLN_USE_SYMBOL_INSTANCING
      if (!staticDataVertices) {
+diff --git a/src/mln/renderer/render_layer.cpp b/src/mln/renderer/render_layer.cpp
+index 0f14e9f..133c56b 100644
+--- a/src/mln/renderer/render_layer.cpp
++++ b/src/mln/renderer/render_layer.cpp
+@@ -314,6 +314,10 @@ std::optional<RenderLayer::NDCBound> RenderLayer::computeFeatureNDCBound(
+     const mat4& tileMatrix,
+     bool preTransformed,
+     const std::function<vec3(std::size_t)>& getVertex) {
++#if defined(MLN_DISABLE_CUSTOM_SOURCES)
++    (void)vertexCount; (void)tileMatrix; (void)preTransformed; (void)getVertex;
++    return std::nullopt;
++#else
+     // Compute the feature's bounding box in tile space and project the corners into NDC space.
+     // Faster than projecting every vertex, and good enough for our purposes.
+     constexpr auto initRange = std::make_pair(std::numeric_limits<double>::max(),
+@@ -372,6 +376,7 @@ std::optional<RenderLayer::NDCBound> RenderLayer::computeFeatureNDCBound(
+             .minX = ndcRangeX.first, .maxX = ndcRangeX.second, .minY = ndcRangeY.first, .maxY = ndcRangeY.second};
+     }
+     return std::nullopt;
++#endif
+ }
+ 
+ } // namespace mln
+diff --git a/src/mln/renderer/render_layer.hpp b/src/mln/renderer/render_layer.hpp
+index 96954ee..c979629 100644
+--- a/src/mln/renderer/render_layer.hpp
++++ b/src/mln/renderer/render_layer.hpp
+@@ -357,6 +357,9 @@ public:
+         void addRenderedFeature(std::string featureID,
+                                 const gfx::RenderingStats::NDCBound& bound,
+                                 mln::unordered_set<OverscaledTileID> tileIDs) {
++#if defined(MLN_DISABLE_CUSTOM_SOURCES)
++            (void)featureID; (void)bound; (void)tileIDs;
++#else
+             // don't use insert to eliminate the double-lookup because it doesn't
+             // guarantee that the source isn't moved when the item is not inserted.
+             if (const auto hit = renderedFeatures.find(featureID); hit != renderedFeatures.end()) {
+@@ -366,6 +369,7 @@ public:
+                 // new feature, add it
+                 renderedFeatures.insert({std::move(featureID), {.ndcBound = bound, .tileIDs = std::move(tileIDs)}});
+             }
++#endif
+         }
+ 
+         static void merge(LayerFeaturesMap& into, const LayerFeaturesMap& from) {
 diff --git a/src/mln/renderer/render_orchestrator.cpp b/src/mln/renderer/render_orchestrator.cpp
 index 776aacf..f5675fe 100644
 --- a/src/mln/renderer/render_orchestrator.cpp
@@ -1430,6 +1495,30 @@ index c7195ae..4f72136 100644
      }
      return elems;
  }
+diff --git a/vendor/glslang b/vendor/glslang
+--- a/vendor/glslang
++++ b/vendor/glslang
+@@ -1 +1 @@
+-Subproject commit a92c61f8456fa9731c0b000a2c6fc52a740c2be7
++Subproject commit a92c61f8456fa9731c0b000a2c6fc52a740c2be7-dirty
+diff --git a/vendor/maplibre-native-base/deps/geojson.hpp b/vendor/maplibre-native-base/deps/geojson.hpp
+--- a/vendor/maplibre-native-base/deps/geojson.hpp
++++ b/vendor/maplibre-native-base/deps/geojson.hpp
+@@ -1 +1 @@
+-Subproject commit ca4638c545183d9c138464d93f2c20975c8c4808
++Subproject commit ca4638c545183d9c138464d93f2c20975c8c4808-dirty
+diff --git a/vendor/maplibre-tile-spec b/vendor/maplibre-tile-spec
+--- a/vendor/maplibre-tile-spec
++++ b/vendor/maplibre-tile-spec
+@@ -1 +1 @@
+-Subproject commit 751ebb1837e4fd03c9074b91fce24727013c1868
++Subproject commit 751ebb1837e4fd03c9074b91fce24727013c1868-dirty
+diff --git a/vendor/rapidjson b/vendor/rapidjson
+--- a/vendor/rapidjson
++++ b/vendor/rapidjson
+@@ -1 +1 @@
+-Subproject commit 27c3a8dc0e2c9218fe94986d249a12b5ed838f1d
++Subproject commit 27c3a8dc0e2c9218fe94986d249a12b5ed838f1d-dirty
 diff --git a/vendor/sqlite.cmake b/vendor/sqlite.cmake
 index f0efcf2..8df9e8c 100644
 --- a/vendor/sqlite.cmake
