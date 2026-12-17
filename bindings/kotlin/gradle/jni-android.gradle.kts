@@ -100,33 +100,69 @@ androidTargets.forEach { target ->
     it.file("bin/${target.ndkCompilerName(androidApiLevel)}${hostPlatform.androidNdkCommandSuffix}")
   }
 
+  val androidExportsFile = rootProject.file("cmake/platform/android_exports.txt")
+  val rawGeneratedJniFile = jniSources.file("mln_jni_generated.c").asFile
+  val filteredGeneratedJni = targetRoot.map { it.file("generated/mln_jni_generated_slim.c") }
+
   val buildJni =
     tasks.register<Exec>("buildAndroidJni${target.taskSuffix}") {
       group = "build"
       description = "Builds the Android ${target.ndkAbi} JNI shim."
       dependsOn(androidSdkPackages, verifyLocalBuild)
       inputs.dir(jniSources).withPropertyName("jniSources")
+      inputs.file(androidExportsFile).withPropertyName("androidExports")
       inputs.dir(checkedInCHeaders).withPropertyName("maplibreNativeCHeaders")
       inputs.file(nativeLibrary).withPropertyName("maplibreNativeCLibrary")
       inputs.file(ndkCompiler).withPropertyName("androidNdkCompiler")
       outputs.file(jniLibrary)
-      doFirst { jniLibrary.get().asFile.parentFile.mkdirs() }
+      doFirst {
+        jniLibrary.get().asFile.parentFile.mkdirs()
+        val slimOut = filteredGeneratedJni.get().asFile
+        slimOut.parentFile.mkdirs()
+        val exported =
+          androidExportsFile.readLines().map(String::trim).filter(String::isNotEmpty).toSet()
+        val raw = rawGeneratedJniFile.readText()
+        val entryRegex =
+          Regex("""\s*\{"(mln_[a-z0-9_]+)",\s*"[^"]+",\s*\(void\*\)mln_[a-z0-9_]+\},""")
+        val filterTable = { block: String ->
+          entryRegex.replace(block) { match ->
+            if (match.groupValues[1] in exported) match.value else ""
+          }
+        }
+        val methodsStart = raw.indexOf("const JNINativeMethod mln_jni_methods[]")
+        val upcallsStart = raw.indexOf("static mln_jni_upcall ", methodsStart)
+        val filtered =
+          raw.substring(0, methodsStart) +
+            filterTable(raw.substring(methodsStart, upcallsStart)) +
+            raw.substring(upcallsStart)
+        slimOut.writeText(filtered)
+      }
       executable(ndkCompiler.get().asFile)
       args(
         "-std=c11",
-        "-O2",
+        "-Oz",
+        "-flto",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fno-unwind-tables",
+        "-fno-asynchronous-unwind-tables",
         "-shared",
         "-fPIC",
         "-fvisibility=hidden",
         "-Wall",
+        "-Wno-unused-function",
         "-Werror",
         "-I${checkedInCHeaders.asFile}",
         "-I${jniSources.asFile}",
         jniSources.file("mln_jni.c").asFile,
-        jniSources.file("mln_jni_generated.c").asFile,
+        filteredGeneratedJni.get().asFile,
         "-L${installDir.resolve("lib")}",
         "-lmaplibre-native-c",
         "-llog",
+        "-fuse-ld=lld",
+        "-Wl,--gc-sections",
+        "-Wl,--icf=all",
+        "-Wl,-s",
         // Android 15 devices may use 16 KB pages.
         "-Wl,-z,max-page-size=16384",
         "-o",

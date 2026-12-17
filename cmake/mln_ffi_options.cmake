@@ -6,19 +6,49 @@ function(mln_ffi_configure_options)
   # throughput. Full LTO and identical-code folding remove code across their
   # static archives.
   if(CMAKE_SYSTEM_NAME STREQUAL "Android")
-    add_compile_options($<$<CONFIG:Release>:-Oz> $<$<CONFIG:Release>:-flto>)
+    add_compile_options(
+      $<$<CONFIG:Release>:-Oz> $<$<CONFIG:Release>:-flto>
+      $<$<CONFIG:Release>:-ffunction-sections>
+      $<$<CONFIG:Release>:-fdata-sections>
+      $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C>>:-fno-unwind-tables>
+      $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:C>>:-fno-asynchronous-unwind-tables>
+    )
+    add_compile_definitions(
+      MBGL_LAYER_FILL_EXTRUSION_DISABLE_ALL
+      MBGL_LAYER_HILLSHADE_DISABLE_ALL
+      MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL
+      MBGL_LAYER_HEATMAP_DISABLE_ALL
+      MBGL_LAYER_CUSTOM_DISABLE_ALL
+      MLN_DISABLE_IMAGE_SOURCE
+      MLN_DISABLE_CUSTOM_SOURCES
+      MLN_DISABLE_ACTION_JOURNAL
+      MLN_DISABLE_OFFLINE_DOWNLOAD)
     add_link_options(
       $<$<CONFIG:Release>:-flto> $<$<CONFIG:Release>:-fuse-ld=lld>
-      $<$<CONFIG:Release>:LINKER:--icf=all>)
+      $<$<CONFIG:Release>:LINKER:--icf=all>
+      $<$<CONFIG:Release>:LINKER:--gc-sections>
+      $<$<CONFIG:Release>:LINKER:--pack-dyn-relocs=android+relr>
+      $<$<CONFIG:Release>:LINKER:-s>)
+    set(MLN_TEXT_SHAPING_HARFBUZZ OFF
+        CACHE
+          BOOL
+          "Disable HarfBuzz/FreeType on Android; LocalGlyphRasterizer + PBF SDF used"
+          FORCE)
+    set(MLN_WITH_MLT OFF
+        CACHE BOOL "Disable MapLibre Tile (MLT) decoder on Android" FORCE)
+    set(MLN_WITH_PMTILES OFF CACHE BOOL "Disable PMTiles on Android" FORCE)
+    set(MLN_WITH_PLUGINS OFF
+        CACHE BOOL "Disable plugin layers on Android" FORCE)
+  else()
+    set(MLN_WITH_PMTILES ON
+        CACHE BOOL "Build MapLibre Native PMTiles support" FORCE)
+    set(MLN_WITH_PLUGINS ON
+        CACHE BOOL "Build MapLibre Native plugin layer support" FORCE)
   endif()
 
   set(MLN_WITH_CORE_ONLY ON CACHE BOOL "Build only MapLibre Native core" FORCE)
   set(MLN_WITH_GLFW OFF
       CACHE BOOL "Disable MapLibre Native GLFW platform" FORCE)
-  set(MLN_WITH_PMTILES ON
-      CACHE BOOL "Build MapLibre Native PMTiles support" FORCE)
-  set(MLN_WITH_PLUGINS ON
-      CACHE BOOL "Build MapLibre Native plugin layer support" FORCE)
   # The C API exposes no annotation entry points, so the source and layer that
   # the legacy annotation manager adds to every style would only leak through
   # the style listing and lookup entry points.

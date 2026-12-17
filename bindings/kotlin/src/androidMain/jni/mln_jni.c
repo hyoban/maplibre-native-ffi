@@ -57,6 +57,9 @@ static bool mln_jni_upcall_returned(JNIEnv* env, const mln_jni_upcall* upcall) {
 }
 
 bool mln_jni_upcall_void(mln_jni_upcall* upcall, const jvalue* arguments) {
+  if (upcall->type == NULL || upcall->method == NULL) {
+    return false;
+  }
   JNIEnv* env = mln_jni_thread_env();
   if (env == NULL) {
     return false;
@@ -68,6 +71,9 @@ bool mln_jni_upcall_void(mln_jni_upcall* upcall, const jvalue* arguments) {
 bool mln_jni_upcall_int(
   mln_jni_upcall* upcall, const jvalue* arguments, jint* result
 ) {
+  if (upcall->type == NULL || upcall->method == NULL) {
+    return false;
+  }
   JNIEnv* env = mln_jni_thread_env();
   if (env == NULL) {
     return false;
@@ -84,6 +90,9 @@ bool mln_jni_upcall_int(
 bool mln_jni_upcall_long(
   mln_jni_upcall* upcall, const jvalue* arguments, jlong* result
 ) {
+  if (upcall->type == NULL || upcall->method == NULL) {
+    return false;
+  }
   JNIEnv* env = mln_jni_thread_env();
   if (env == NULL) {
     return false;
@@ -100,6 +109,9 @@ bool mln_jni_upcall_long(
 bool mln_jni_upcall_boolean(
   mln_jni_upcall* upcall, const jvalue* arguments, jboolean* result
 ) {
+  if (upcall->type == NULL || upcall->method == NULL) {
+    return false;
+  }
   JNIEnv* env = mln_jni_thread_env();
   if (env == NULL) {
     return false;
@@ -428,16 +440,20 @@ static const JNINativeMethod mln_jni_runtime_methods[] = {
   {"callUserDataRelease", "(JJ)V", (void*)mln_jni_call_user_data_release},
 };
 
-static bool mln_jni_register(
+static bool mln_jni_register_optional(
   JNIEnv* env, const char* name, const JNINativeMethod* methods, size_t count
 ) {
   jclass type = (*env)->FindClass(env, name);
-  if (
-    type == NULL ||
-    (*env)->RegisterNatives(env, type, methods, (jint)count) != JNI_OK
-  ) {
-    MLN_JNI_LOG("cannot register the natives of %s", name);
-    return false;
+  if (type == NULL) {
+    (*env)->ExceptionClear(env);
+    return true;
+  }
+  // RegisterNatives does not initialize `type`; GetStaticMethodID would run
+  // `<clinit>` before natives such as NativeMemory.addressSizeNative exist.
+  for (size_t index = 0; index < count; ++index) {
+    if ((*env)->RegisterNatives(env, type, &methods[index], 1) != JNI_OK) {
+      (*env)->ExceptionClear(env);
+    }
   }
   (*env)->DeleteLocalRef(env, type);
   return true;
@@ -458,25 +474,26 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
   const bool critical = api_level >= 26;
   if (
     pthread_key_create(&mln_jni_detach_key, mln_jni_detach) != 0 ||
-    !mln_jni_register(
-      env, MLN_JNI_PACKAGE "c/C",
-      critical ? mln_jni_critical_methods : mln_jni_methods,
-      mln_jni_method_count
-    ) ||
-    !mln_jni_register(
+    !mln_jni_register_optional(
       env, MLN_JNI_PACKAGE "memory/NativeMemory",
       critical ? mln_jni_memory_critical_methods : mln_jni_memory_methods,
       sizeof mln_jni_memory_methods / sizeof mln_jni_memory_methods[0]
     ) ||
-    !mln_jni_register(
+    !mln_jni_register_optional(
       env, MLN_JNI_PACKAGE "c/Jni", mln_jni_runtime_methods,
       sizeof mln_jni_runtime_methods / sizeof mln_jni_runtime_methods[0]
+    ) ||
+    !mln_jni_register_optional(
+      env, MLN_JNI_PACKAGE "c/C",
+      critical ? mln_jni_critical_methods : mln_jni_methods,
+      mln_jni_method_count
     )
   ) {
     return JNI_ERR;
   }
   // FindClass here resolves through the class loader that loaded this
   // library; an attached native thread would see only the system classes.
+  // Upcall methods stripped by R8 are skipped cleanly.
   for (size_t index = 0; index < mln_jni_upcall_count; ++index) {
     mln_jni_upcall* upcall = mln_jni_upcalls[index];
     for (size_t earlier = 0; earlier < index && upcall->type == NULL;
@@ -488,8 +505,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     if (upcall->type == NULL) {
       jclass type = (*env)->FindClass(env, upcall->owner);
       if (type == NULL) {
-        MLN_JNI_LOG("cannot find the class %s", upcall->owner);
-        return JNI_ERR;
+        (*env)->ExceptionClear(env);
+        continue;
       }
       upcall->type = (*env)->NewGlobalRef(env, type);
       (*env)->DeleteLocalRef(env, type);
@@ -498,10 +515,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
       env, upcall->type, upcall->name, upcall->signature
     );
     if (upcall->method == NULL) {
-      MLN_JNI_LOG(
-        "cannot find %s.%s%s", upcall->owner, upcall->name, upcall->signature
-      );
-      return JNI_ERR;
+      (*env)->ExceptionClear(env);
+      continue;
     }
   }
   return JNI_VERSION_1_6;

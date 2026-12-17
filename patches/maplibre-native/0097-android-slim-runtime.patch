@@ -1,0 +1,361 @@
+Lets Android builds compile out unused tile decoders, layers, shaders, and
+journal/download subsystems under LTO, and trims unused SQLite features.
+Upstream: not proposed
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 27026fe..ee61afe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -16,6 +16,7 @@ option(MLN_WITH_VULKAN "Build with Vulkan renderer" OFF)
+ option(MLN_WITH_METAL "Build with Metal renderer" OFF)
+ option(MLN_WITH_WEBGPU "Build with WebGPU renderer" OFF)
+ option(MLN_WITH_PMTILES "Build with PMTiles support" ON)
++option(MLN_WITH_MLT "Build with MapLibre Tile support" ON)
+ option(MLN_WITH_WERROR "Make all compilation warnings errors" ON)
+ option(MLN_USE_UNORDERED_DENSE "Use ankerl dense containers for performance" ON)
+ option(MLN_USE_TRACY "Enable Tracy instrumentation" OFF)
+@@ -164,6 +165,13 @@ if(NOT MLN_WITH_LEGACY_ANNOTATIONS)
+     )
+ endif()
+ 
++if(NOT MLN_WITH_MLT)
++    target_compile_definitions(
++        mbgl-core
++        PUBLIC MLN_DISABLE_MLT
++    )
++endif()
++
+ # Override visibility for mbgl-core when building amalgamation
+ if(MLN_CREATE_AMALGAMATION)
+     target_compile_options(mbgl-core PRIVATE
+@@ -951,10 +959,6 @@ list(APPEND SRC_FILES
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/tile_operation.cpp
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_tile.cpp
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_tile.hpp
+-    ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile.cpp
+-    ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile.hpp
+-    ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile_data.cpp
+-    ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile_data.hpp
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile.cpp
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile.hpp
+     ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile_data.cpp
+@@ -1039,6 +1043,14 @@ list(APPEND SRC_FILES
+     ${PROJECT_SOURCE_DIR}/src/mln/util/weak_immutable.hpp
+     ${PROJECT_SOURCE_DIR}/src/mln/util/work_request.cpp
+ )
++if(MLN_WITH_MLT)
++    list(APPEND SRC_FILES
++        ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile.cpp
++        ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile.hpp
++        ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile_data.cpp
++        ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mlt_tile_data.hpp
++    )
++endif()
+ list(APPEND SRC_FILES
+     ${PROJECT_SOURCE_DIR}/src/mln/plugin/plugin_layer.hpp
+     ${PROJECT_SOURCE_DIR}/src/mln/plugin/plugin_layer_render.hpp
+@@ -1158,7 +1170,9 @@ include(${PROJECT_SOURCE_DIR}/vendor/unordered_dense.cmake)
+ include(${PROJECT_SOURCE_DIR}/vendor/vector-tile.cmake)
+ include(${PROJECT_SOURCE_DIR}/vendor/wagyu.cmake)
+ include(${PROJECT_SOURCE_DIR}/vendor/metal-cpp.cmake)
+-include(${PROJECT_SOURCE_DIR}/vendor/maplibre-tile-spec.cmake)
++if(MLN_WITH_MLT)
++    include(${PROJECT_SOURCE_DIR}/vendor/maplibre-tile-spec.cmake)
++endif()
+ include(${PROJECT_SOURCE_DIR}/vendor/supercluster.cmake)
+ include(${PROJECT_SOURCE_DIR}/vendor/expected-lite.cmake)
+ include(${PROJECT_SOURCE_DIR}/vendor/kdbush.cmake)
+@@ -1186,7 +1196,7 @@ target_link_libraries(
+         mbgl-vendor-unique_resource
+         mbgl-vendor-vector-tile
+         mbgl-vendor-wagyu
+-        mlt-cpp
++        $<$<BOOL:${MLN_WITH_MLT}>:mlt-cpp>
+         $<$<BOOL:${MLN_WITH_METAL}>:mbgl-vendor-metal-cpp>
+         $<IF:$<BOOL:${MLN_USE_RUST}>,mbgl-rustutils,mbgl-vendor-csscolorparser>
+         $<$<BOOL:${MLN_TEXT_SHAPING_HARFBUZZ}>:mbgl-freetype>
+@@ -1229,10 +1239,13 @@ set(EXPORT_TARGETS
+     mbgl-vendor-unique_resource
+     mbgl-vendor-vector-tile
+     mbgl-vendor-wagyu
+-    mlt-cpp
+     unordered_dense
+ )
+ 
++if(MLN_WITH_MLT)
++    list(APPEND EXPORT_TARGETS mlt-cpp)
++endif()
++
+ if(MLN_USE_RUST)
+     list(APPEND EXPORT_TARGETS mbgl-rustutils rustutils)
+ else()
+diff --git a/platform/default/src/mln/storage/database_file_source.cpp b/platform/default/src/mln/storage/database_file_source.cpp
+index 61d2ca6..0517e93 100644
+--- a/platform/default/src/mln/storage/database_file_source.cpp
++++ b/platform/default/src/mln/storage/database_file_source.cpp
+@@ -134,6 +134,11 @@ public:
+ 
+ private:
+     expected<OfflineDownload*, std::exception_ptr> getDownload(int64_t regionID) {
++#if defined(MLN_DISABLE_OFFLINE_DOWNLOAD)
++        (void)regionID;
++        return unexpected<std::exception_ptr>(
++            std::make_exception_ptr(std::runtime_error("Offline downloads disabled.")));
++#else
+         if (!onlineFileSource) {
+             return unexpected<std::exception_ptr>(
+                 std::make_exception_ptr(std::runtime_error("Network file source unavailable.")));
+@@ -150,6 +155,7 @@ private:
+         auto download = std::make_unique<OfflineDownload>(
+             regionID, std::move(definition.value()), *db, *onlineFileSource);
+         return downloads.emplace(regionID, std::move(download)).first->second.get();
++#endif
+     }
+ 
+     std::unique_ptr<OfflineDatabase> db;
+diff --git a/src/mln/gl/renderer_backend.cpp b/src/mln/gl/renderer_backend.cpp
+index 416c26f..b444581 100644
+--- a/src/mln/gl/renderer_backend.cpp
++++ b/src/mln/gl/renderer_backend.cpp
+@@ -129,13 +129,21 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
+                   shaders::BuiltIn::FillPatternShader,
+                   shaders::BuiltIn::FillOutlinePatternShader,
+                   shaders::BuiltIn::FillOutlineTriangulatedShader,
++#if !defined(MBGL_LAYER_FILL_EXTRUSION_DISABLE_ALL)
+                   shaders::BuiltIn::FillExtrusionShader,
+                   shaders::BuiltIn::FillExtrusionPatternShader,
++#endif
++#if !defined(MBGL_LAYER_HEATMAP_DISABLE_ALL)
+                   shaders::BuiltIn::HeatmapShader,
+                   shaders::BuiltIn::HeatmapTextureShader,
++#endif
++#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL)
+                   shaders::BuiltIn::HillshadePrepareShader,
+                   shaders::BuiltIn::HillshadeShader,
++#endif
++#if !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
+                   shaders::BuiltIn::ColorReliefShader,
++#endif
+                   shaders::BuiltIn::LineShader,
+                   shaders::BuiltIn::LineGradientShader,
+                   shaders::BuiltIn::LinePatternShader,
+diff --git a/src/mln/map/map.cpp b/src/mln/map/map.cpp
+index eadc662..0592a3b 100644
+--- a/src/mln/map/map.cpp
++++ b/src/mln/map/map.cpp
+@@ -42,14 +42,18 @@ Map::Map(RendererFrontend& frontend,
+                                       : nullptr,
+                                   mapOptions)) {
+     if (actionJournalOptions.enabled()) {
++#if !defined(MLN_DISABLE_ACTION_JOURNAL)
+         impl->actionJournal = std::make_unique<util::ActionJournal>(*this, actionJournalOptions);
++#endif
+     }
+ }
+ 
+ Map::Map(std::unique_ptr<Impl> impl_, const util::ActionJournalOptions& actionJournalOptions)
+     : impl(std::move(impl_)) {
+     if (actionJournalOptions.enabled()) {
++#if !defined(MLN_DISABLE_ACTION_JOURNAL)
+         impl->actionJournal = std::make_unique<util::ActionJournal>(*this, actionJournalOptions);
++#endif
+     }
+ }
+ 
+diff --git a/src/mln/renderer/render_source.cpp b/src/mln/renderer/render_source.cpp
+index fc0e7ca..542fb2e 100644
+--- a/src/mln/renderer/render_source.cpp
++++ b/src/mln/renderer/render_source.cpp
+@@ -31,7 +31,11 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
+         case SourceType::Raster:
+             return std::make_unique<RenderRasterSource>(staticImmutableCast<TileSource::Impl>(impl), threadPool);
+         case SourceType::RasterDEM:
++#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL) || !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
+             return std::make_unique<RenderRasterDEMSource>(staticImmutableCast<TileSource::Impl>(impl), threadPool);
++#else
++            return nullptr;
++#endif
+         case SourceType::GeoJSON:
+             return std::make_unique<RenderGeoJSONSource>(staticImmutableCast<GeoJSONSource::Impl>(impl), threadPool);
+         case SourceType::Video:
+@@ -46,13 +50,25 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
+                 return nullptr;
+             }
+         case SourceType::Image:
++#if !defined(MLN_DISABLE_IMAGE_SOURCE)
+             return std::make_unique<RenderImageSource>(staticImmutableCast<ImageSource::Impl>(impl));
++#else
++            return nullptr;
++#endif
+         case SourceType::CustomVector:
++#if !defined(MLN_DISABLE_CUSTOM_SOURCES)
+             return std::make_unique<RenderCustomGeometrySource>(staticImmutableCast<CustomGeometrySource::Impl>(impl),
+                                                                 threadPool);
++#else
++            return nullptr;
++#endif
+         case SourceType::CustomMVTVector:
++#if !defined(MLN_DISABLE_CUSTOM_SOURCES)
+             return std::make_unique<RenderCustomVectorSource>(staticImmutableCast<CustomVectorSource::Impl>(impl),
+                                                               threadPool);
++#else
++            return nullptr;
++#endif
+     }
+ 
+     // Not reachable, but placate GCC.
+diff --git a/src/mln/renderer/sources/render_vector_source.cpp b/src/mln/renderer/sources/render_vector_source.cpp
+index e3fe92a..c7db842 100644
+--- a/src/mln/renderer/sources/render_vector_source.cpp
++++ b/src/mln/renderer/sources/render_vector_source.cpp
+@@ -3,7 +3,9 @@
+ #include <mln/renderer/render_tile.hpp>
+ #include <mln/renderer/paint_parameters.hpp>
+ #include <mln/renderer/tile_parameters.hpp>
++#if !defined(MLN_DISABLE_MLT)
+ #include <mln/tile/vector_mlt_tile.hpp>
++#endif
+ #include <mln/tile/vector_mvt_tile.hpp>
+ 
+ namespace mln {
+@@ -31,6 +33,7 @@ void RenderVectorSource::updateInternal(const Tileset& tileset,
+                        tileset.zoomRange,
+                        tileset.bounds,
+                        [&](const OverscaledTileID& tileID, TileObserver* observer_) -> std::unique_ptr<VectorTile> {
++#if !defined(MLN_DISABLE_MLT)
+                            if (!isMLT.has_value()) {
+                                auto impl = staticImmutableCast<style::TileSource::Impl>(baseImpl);
+                                assert(impl->tileset); // we should have one by now
+@@ -41,10 +44,10 @@ void RenderVectorSource::updateInternal(const Tileset& tileset,
+                            if (isMLT && *isMLT) {
+                                return std::make_unique<VectorMLTTile>(
+                                    tileID, baseImpl->id, parameters, tileset, observer_, fastPFOREnabled);
+-                           } else {
+-                               return std::make_unique<VectorMVTTile>(
+-                                   tileID, baseImpl->id, parameters, tileset, observer_);
+                            }
++#endif
++                           return std::make_unique<VectorMVTTile>(
++                               tileID, baseImpl->id, parameters, tileset, observer_);
+                        });
+ }
+ 
+diff --git a/src/mln/style/conversion/source.cpp b/src/mln/style/conversion/source.cpp
+index 8412c51..2b27f63 100644
+--- a/src/mln/style/conversion/source.cpp
++++ b/src/mln/style/conversion/source.cpp
+@@ -75,6 +75,7 @@ std::optional<std::unique_ptr<Source>> convertRasterSource(const std::string& id
+         std::make_unique<RasterSource>(id, std::move(*urlOrTileset), tileSize, SourceType::Raster, zooms[0], zooms[1])};
+ }
+ 
++#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL) || !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
+ std::optional<std::unique_ptr<Source>> convertRasterDEMSource(const std::string& id,
+                                                               const Convertible& value,
+                                                               Error& error) {
+@@ -111,6 +112,7 @@ std::optional<std::unique_ptr<Source>> convertRasterDEMSource(const std::string&
+ 
+     return {std::make_unique<RasterDEMSource>(id, std::move(*urlOrTileset), tileSize, options)};
+ }
++#endif
+ 
+ std::optional<std::unique_ptr<Source>> convertVectorSource(const std::string& id,
+                                                            const Convertible& value,
+@@ -185,6 +187,7 @@ std::optional<std::unique_ptr<Source>> convertGeoJSONSource(const std::string& i
+     return {std::move(result)};
+ }
+ 
++#if !defined(MLN_DISABLE_IMAGE_SOURCE)
+ std::optional<std::unique_ptr<Source>> convertImageSource(const std::string& id,
+                                                           const Convertible& value,
+                                                           Error& error) {
+@@ -226,6 +229,7 @@ std::optional<std::unique_ptr<Source>> convertImageSource(const std::string& id,
+ 
+     return {std::move(result)};
+ }
++#endif
+ } // namespace
+ 
+ std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::operator()(const Convertible& value,
+@@ -250,14 +254,18 @@ std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::opera
+     const std::string& tname = type.value();
+     if (tname == "raster") {
+         return convertRasterSource(id, value, error);
++#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL) || !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
+     } else if (tname == "raster-dem") {
+         return convertRasterDEMSource(id, value, error);
++#endif
+     } else if (tname == "vector") {
+         return convertVectorSource(id, value, error);
+     } else if (tname == "geojson") {
+         return convertGeoJSONSource(id, value, error);
++#if !defined(MLN_DISABLE_IMAGE_SOURCE)
+     } else if (tname == "image") {
+         return convertImageSource(id, value, error);
++#endif
+     } else {
+         error.message = "invalid source type";
+         return std::nullopt;
+diff --git a/src/mln/tile/custom_vector_tile.cpp b/src/mln/tile/custom_vector_tile.cpp
+index bd2768b..1f361e9 100644
+--- a/src/mln/tile/custom_vector_tile.cpp
++++ b/src/mln/tile/custom_vector_tile.cpp
+@@ -1,5 +1,7 @@
+ #include <mln/tile/custom_vector_tile.hpp>
++#if !defined(MLN_DISABLE_MLT)
+ #include <mln/tile/vector_mlt_tile_data.hpp>
++#endif
+ #include <mln/tile/vector_mvt_tile_data.hpp>
+ #include <mln/renderer/tile_parameters.hpp>
+ #include <mln/actor/scheduler.hpp>
+@@ -35,7 +37,11 @@ void CustomVectorTile::setTileData(const std::shared_ptr<const std::string>& dat
+             GeometryTile::setData(data ? std::make_unique<VectorMVTTileData>(data) : nullptr);
+             break;
+         case style::TileDataFormat::MLT:
++#if !defined(MLN_DISABLE_MLT)
+             GeometryTile::setData(data ? std::make_unique<VectorMLTTileData>(data, fastPFOREnabled) : nullptr);
++#else
++            GeometryTile::setData(nullptr);
++#endif
+             break;
+         default:
+             assert(false && "Unhandled TileDataFormat");
+diff --git a/src/mln/tile/vector_mvt_tile_data.cpp b/src/mln/tile/vector_mvt_tile_data.cpp
+index 3bd4d71..c9907d8 100644
+--- a/src/mln/tile/vector_mvt_tile_data.cpp
++++ b/src/mln/tile/vector_mvt_tile_data.cpp
+@@ -4,7 +4,7 @@
+ #include <mln/util/instrumentation.hpp>
+ #include <mln/util/logging.hpp>
+ 
+-#if ANDROID
++#if ANDROID && !defined(MLN_DISABLE_MLT)
+ #include <mlt/decoder.hpp>
+ #endif
+ 
+diff --git a/vendor/sqlite.cmake b/vendor/sqlite.cmake
+index f0efcf2..4420506 100644
+--- a/vendor/sqlite.cmake
++++ b/vendor/sqlite.cmake
+@@ -29,6 +29,22 @@ target_compile_definitions(
+     PRIVATE SQLITE_OMIT_LOAD_EXTENSION SQLITE_THREADSAFE
+ )
+ 
++if(CMAKE_SYSTEM_NAME STREQUAL "Android")
++    target_compile_definitions(
++        mbgl-vendor-sqlite
++        PRIVATE
++            SQLITE_OMIT_DEPRECATED
++            SQLITE_OMIT_UTF16
++            SQLITE_OMIT_DECLTYPE
++            SQLITE_OMIT_PROGRESS_CALLBACK
++            SQLITE_OMIT_SHARED_CACHE
++            SQLITE_OMIT_COMPLETE
++            SQLITE_OMIT_TRACE
++            SQLITE_OMIT_EXPLAIN
++            SQLITE_DQS=0
++    )
++endif()
++
+ target_include_directories(
+     mbgl-vendor-sqlite SYSTEM
+     INTERFACE ${CMAKE_CURRENT_LIST_DIR}/sqlite/include

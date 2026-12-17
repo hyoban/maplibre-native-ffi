@@ -20,8 +20,22 @@ function(mln_ffi_configure_shared_exports target)
       PRIVATE "LINKER:-exported_symbols_list,${export_file}")
   elseif(UNIX)
     set(export_file "${export_dir}/maplibre-native-c.version")
-    file(WRITE "${export_file}"
-         "{\n  global:\n    mln_*;\n  local:\n    *;\n};\n")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+      file(STRINGS "${PROJECT_SOURCE_DIR}/cmake/platform/android_exports.txt"
+           android_exports)
+      set(version_script "{\n  global:\n")
+      foreach(sym IN LISTS android_exports)
+        string(STRIP "${sym}" sym)
+        if(sym)
+          string(APPEND version_script "    ${sym};\n")
+        endif()
+      endforeach()
+      string(APPEND version_script "  local:\n    *;\n};\n")
+      file(WRITE "${export_file}" "${version_script}")
+    else()
+      file(WRITE "${export_file}"
+           "{\n  global:\n    mln_*;\n  local:\n    *;\n};\n")
+    endif()
     target_link_options(
       ${target}
       PRIVATE "LINKER:--version-script,${export_file}")
@@ -33,6 +47,9 @@ endfunction()
 # when it pulls the core's static archive. Naming the symbol keeps it in and,
 # with the export rules above, exported.
 function(mln_ffi_configure_plugin_exports target)
+  if(NOT MLN_WITH_PLUGINS)
+    return()
+  endif()
   if(APPLE)
     target_link_options(${target} PRIVATE "LINKER:-u,_mln_plugin_register_v1")
   elseif(MSVC)

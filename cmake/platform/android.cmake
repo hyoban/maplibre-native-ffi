@@ -26,7 +26,6 @@ function(mln_ffi_configure_platform_dependencies target)
 endfunction()
 
 function(mln_ffi_configure_platform target)
-  include(mln_ffi_rust)
   include("${MLN_FFI_SOURCE_DIR}/vendor/icu.cmake")
 
   set(MLN_FFI_VENDOR_ANDROID_SOURCES
@@ -75,6 +74,4 @@ function(mln_ffi_configure_platform target)
     PRIVATE
       MapLibreNative::Base::jni.hpp mbgl-vendor-icu
       MLN_FFI::PlatformDependencies)
-
-  mln_ffi_link_rust_platform(${target})
 endfunction()
