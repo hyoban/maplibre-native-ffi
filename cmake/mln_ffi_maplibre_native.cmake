@@ -30,6 +30,16 @@ function(mln_ffi_add_maplibre_native)
   # Disable costly symbol guards and keep consumer struct layouts consistent.
   target_compile_definitions(mbgl-core PUBLIC MLN_SYMBOL_GUARDS=0)
 
+  if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    target_compile_definitions(
+      mbgl-core
+      PUBLIC MLN_DISABLE_EXTRA_SHADERS MLN_DISABLE_ACTION_JOURNAL)
+    target_include_directories(
+      mbgl-core
+      BEFORE
+      PRIVATE "${PROJECT_SOURCE_DIR}/src/overrides")
+  endif()
+
   if(MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     target_compile_options(
       mbgl-compiler-options

@@ -89,6 +89,7 @@ struct LooperSide final : std::enable_shared_from_this<LooperSide> {
   std::chrono::nanoseconds last_frame_time = std::chrono::nanoseconds::min();
 };
 
+#if __ANDROID_API__ < 29
 using PostFrameCallback64 =
   void (*)(AChoreographer*, AChoreographer_frameCallback64, void*);
 
@@ -101,6 +102,7 @@ auto post_frame_callback64() noexcept -> PostFrameCallback64 {
   );
   return function;
 }
+#endif
 
 // The clock of a frame callback's frame time.
 auto monotonic_now() noexcept -> std::chrono::nanoseconds {
@@ -191,6 +193,7 @@ void on_frame64(int64_t frame_time_ns, void* data) {
   );
 }
 
+#if __ANDROID_API__ < 29
 // A 32-bit long carries only the low bits of the frame time, so the upper bits
 // come from CLOCK_MONOTONIC, the frame time's clock, as the NDK recommends.
 void on_frame(long frame_time_ns, void* data) {
@@ -204,6 +207,7 @@ void on_frame(long frame_time_ns, void* data) {
   }
   run_frame(*static_cast<LooperSide*>(data), std::chrono::nanoseconds{time});
 }
+#endif
 
 // Runs on the looper's thread.
 auto request_looper_frame(LooperSide& looper) noexcept -> void {
@@ -212,11 +216,17 @@ auto request_looper_frame(LooperSide& looper) noexcept -> void {
   // A frame callback that is still posted serves this request.
   if (looper.frame_hold == nullptr) {
     looper.frame_hold = looper.shared_from_this();
+#if __ANDROID_API__ >= 29
+    AChoreographer_postFrameCallback64(
+      looper.choreographer, on_frame64, &looper
+    );
+#else
     if (const auto post64 = post_frame_callback64(); post64 != nullptr) {
       post64(looper.choreographer, on_frame64, &looper);
     } else {
       AChoreographer_postFrameCallback(looper.choreographer, on_frame, &looper);
     }
+#endif
   }
   arm_timer(
     looper.timer_fd, looper.vsync_stopped ? timer_frame_interval : vsync_timeout

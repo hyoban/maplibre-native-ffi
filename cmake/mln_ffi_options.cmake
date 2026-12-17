@@ -7,11 +7,13 @@ function(mln_ffi_configure_options)
   # static archives.
   if(CMAKE_SYSTEM_NAME STREQUAL "Android")
     add_compile_options(
-      $<$<CONFIG:Release>:-Oz> $<$<CONFIG:Release>:-flto>
+      $<$<CONFIG:Release>:-Oz>
+      $<$<CONFIG:Release>:-flto>
       $<$<CONFIG:Release>:-ffunction-sections>
       $<$<CONFIG:Release>:-fdata-sections>
       $<$<CONFIG:Release>:-fno-unwind-tables>
-      $<$<CONFIG:Release>:-fno-asynchronous-unwind-tables>)
+      $<$<CONFIG:Release>:-fno-asynchronous-unwind-tables>
+      $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CXX>>:-fno-rtti>)
     add_compile_definitions(
       MBGL_LAYER_FILL_EXTRUSION_DISABLE_ALL
       MBGL_LAYER_HILLSHADE_DISABLE_ALL
@@ -23,6 +25,7 @@ function(mln_ffi_configure_options)
       MLN_DISABLE_VIDEO_SOURCE
       MLN_DISABLE_CUSTOM_SOURCES
       MLN_DISABLE_EXTRA_EXPRESSIONS
+      MLN_DISABLE_EXTRA_SHADERS
       MLN_DISABLE_ACTION_JOURNAL
       MLN_DISABLE_OFFLINE_DOWNLOAD
       MLN_DISABLE_LEGACY_STOPS)
@@ -32,8 +35,10 @@ function(mln_ffi_configure_options)
       $<$<CONFIG:Release>:LINKER:--icf=all>
       $<$<CONFIG:Release>:LINKER:--gc-sections>
       $<$<CONFIG:Release>:LINKER:--exclude-libs,ALL>
-      $<$<CONFIG:Release>:LINKER:--pack-dyn-relocs=android+relr>
+      $<$<CONFIG:Release>:LINKER:--pack-dyn-relocs=relr>
       $<$<CONFIG:Release>:LINKER:-s>)
+    set(MLN_WITH_LEGACY_ANNOTATIONS OFF
+        CACHE BOOL "Disable legacy C++ annotations on Android" FORCE)
     set(MLN_TEXT_SHAPING_HARFBUZZ OFF
         CACHE
           BOOL

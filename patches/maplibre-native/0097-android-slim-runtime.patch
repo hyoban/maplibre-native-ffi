@@ -1,10 +1,5 @@
-Lets Android builds compile out unused tile decoders, layers, shaders,
-expressions, clustering, and journal/download subsystems under LTO, and avoids
-<sstream> in hot engine modules.
-Upstream: not proposed
-
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 27026fe4..6a8c7248 100644
+index 27026fe..6a8c724 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -16,6 +16,7 @@ option(MLN_WITH_VULKAN "Build with Vulkan renderer" OFF)
@@ -90,8 +85,50 @@ index 27026fe4..6a8c7248 100644
  if(MLN_USE_RUST)
      list(APPEND EXPORT_TARGETS mbgl-rustutils rustutils)
  else()
+diff --git a/include/mln/gfx/shader_group.hpp b/include/mln/gfx/shader_group.hpp
+index 1dc9c2a..903c3c5 100644
+--- a/include/mln/gfx/shader_group.hpp
++++ b/include/mln/gfx/shader_group.hpp
+@@ -4,9 +4,9 @@
+ #include <mln/util/containers.hpp>
+ #include <mln/util/hash.hpp>
+ 
++#include <cstdio>
+ #include <memory>
+ #include <shared_mutex>
+-#include <sstream>
+ #include <string>
+ 
+ namespace mln {
+@@ -163,7 +163,13 @@ protected:
+     using PropertyHashType = std::uint64_t;
+ 
+     std::string getShaderName(const std::string_view& name, const PropertyHashType key) {
+-        return (std::ostringstream() << name << '#' << std::hex << key).str();
++        char hexBuf[20];
++        const int n = std::snprintf(hexBuf, sizeof(hexBuf), "#%llx", static_cast<unsigned long long>(key));
++        std::string out;
++        out.reserve(name.size() + (n > 0 ? static_cast<std::size_t>(n) : 0));
++        out.append(name);
++        if (n > 0) out.append(hexBuf, static_cast<std::size_t>(n));
++        return out;
+     }
+ 
+     /// Generate a map key for the specified combination of properties
+diff --git a/include/mln/util/string.hpp b/include/mln/util/string.hpp
+index 9764257..2462695 100644
+--- a/include/mln/util/string.hpp
++++ b/include/mln/util/string.hpp
+@@ -3,7 +3,6 @@
+ #include <cstdint>
+ #include <cstdlib>
+ #include <exception>
+-#include <sstream>
+ #include <string>
+ #include <thread>
+ #include <type_traits>
 diff --git a/platform/default/src/mln/storage/database_file_source.cpp b/platform/default/src/mln/storage/database_file_source.cpp
-index 61d2ca66..83116acc 100644
+index 61d2ca6..83116ac 100644
 --- a/platform/default/src/mln/storage/database_file_source.cpp
 +++ b/platform/default/src/mln/storage/database_file_source.cpp
 @@ -72,6 +72,51 @@ public:
@@ -174,11 +211,85 @@ index 61d2ca66..83116acc 100644
      }
  
      std::unique_ptr<OfflineDatabase> db;
+diff --git a/platform/linux/src/headless_backend_egl.cpp b/platform/linux/src/headless_backend_egl.cpp
+index 7bc9784..baed2ee 100644
+--- a/platform/linux/src/headless_backend_egl.cpp
++++ b/platform/linux/src/headless_backend_egl.cpp
+@@ -7,7 +7,6 @@
+ 
+ #include <cassert>
+ #include <memory>
+-#include <sstream>
+ 
+ namespace mln {
+ namespace gl {
+@@ -75,9 +74,8 @@ public:
+ 
+         eglContext = eglCreateContext(eglDisplay->display, eglDisplay->config, EGL_NO_CONTEXT, attribs);
+         if (eglContext == EGL_NO_CONTEXT) {
+-            std::ostringstream logMsg;
+-            logMsg << "eglCreateContext() returned error 0x" << std::hex << eglGetError();
+-            mln::Log::Error(mln::Event::GraphicsBackend, logMsg.str());
++            mln::Log::Error(mln::Event::GraphicsBackend,
++                            "eglCreateContext() returned error 0x" + util::toHex(static_cast<uint32_t>(eglGetError())));
+ 
+             throw std::runtime_error("Error creating the EGL context object.\n");
+         }
+diff --git a/src/mln/gfx/rendering_stats.cpp b/src/mln/gfx/rendering_stats.cpp
+index 1cc9b20..5b948b2 100644
+--- a/src/mln/gfx/rendering_stats.cpp
++++ b/src/mln/gfx/rendering_stats.cpp
+@@ -8,8 +8,10 @@
+ #include <mln/util/monotonic_timer.hpp>
+ 
+ #include <initializer_list>
++#if !defined(NDEBUG) || !defined(MLN_DISABLE_CUSTOM_SOURCES)
+ #include <iomanip>
+ #include <sstream>
++#endif
+ 
+ namespace mln {
+ namespace gfx {
+@@ -117,6 +119,12 @@ std::string RenderingStats::toString(std::string_view sep) const {
+ }
+ #endif
+ 
++#if defined(MLN_DISABLE_CUSTOM_SOURCES)
++void RenderingStatsView::create(style::Style&) {}
++void RenderingStatsView::destroy(style::Style&) {}
++mln::style::SymbolLayer* RenderingStatsView::getLayer(style::Style&) { return nullptr; }
++void RenderingStatsView::update(style::Style&, const gfx::RenderingStats&) {}
++#else
+ void RenderingStatsView::create(style::Style& style) {
+     if (!style.getSource(sourceID)) {
+         style::CustomGeometrySource::Options sourceOptions;
+@@ -293,6 +301,7 @@ void RenderingStatsView::update(style::Style& style, const gfx::RenderingStats&
+     renderingTime = 0.0;
+     lastUpdate = currentTime;
+ }
++#endif
+ 
+ } // namespace gfx
+ } // namespace mln
 diff --git a/src/mln/gl/renderer_backend.cpp b/src/mln/gl/renderer_backend.cpp
-index 416c26fc..38e62568 100644
+index 416c26f..c9d4cdf 100644
 --- a/src/mln/gl/renderer_backend.cpp
 +++ b/src/mln/gl/renderer_backend.cpp
-@@ -129,13 +129,21 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
+@@ -119,31 +119,47 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
+     MLN_TRACE_FUNC();
+ 
+     registerTypes<shaders::BuiltIn::BackgroundShader,
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+                   shaders::BuiltIn::BackgroundPatternShader,
++#endif
+                   shaders::BuiltIn::CircleShader,
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+                   shaders::BuiltIn::CollisionBoxShader,
+                   shaders::BuiltIn::CollisionCircleShader,
+                   shaders::BuiltIn::DebugShader,
++#endif
+                   shaders::BuiltIn::FillShader,
+                   shaders::BuiltIn::FillOutlineShader,
                    shaders::BuiltIn::FillPatternShader,
                    shaders::BuiltIn::FillOutlinePatternShader,
                    shaders::BuiltIn::FillOutlineTriangulatedShader,
@@ -198,10 +309,13 @@ index 416c26fc..38e62568 100644
                    shaders::BuiltIn::ColorReliefShader,
 +#endif
                    shaders::BuiltIn::LineShader,
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
                    shaders::BuiltIn::LineGradientShader,
                    shaders::BuiltIn::LinePatternShader,
-@@ -143,7 +151,9 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
+-                  shaders::BuiltIn::LineSDFShader,
                    shaders::BuiltIn::LineGradientSDFShader,
++#endif
++                  shaders::BuiltIn::LineSDFShader,
                    shaders::BuiltIn::LocationIndicatorShader,
                    shaders::BuiltIn::LocationIndicatorTexturedShader,
 +#if !defined(MBGL_LAYER_RASTER_DISABLE_ALL)
@@ -211,7 +325,7 @@ index 416c26fc..38e62568 100644
                    shaders::BuiltIn::SymbolSDFShader,
                    shaders::BuiltIn::SymbolTextAndIconShader>(shaders, programParameters);
 diff --git a/src/mln/map/map.cpp b/src/mln/map/map.cpp
-index eadc6625..0592a3b5 100644
+index eadc662..0592a3b 100644
 --- a/src/mln/map/map.cpp
 +++ b/src/mln/map/map.cpp
 @@ -42,14 +42,18 @@ Map::Map(RendererFrontend& frontend,
@@ -233,8 +347,27 @@ index eadc6625..0592a3b5 100644
      }
  }
  
+diff --git a/src/mln/renderer/layers/render_symbol_layer.cpp b/src/mln/renderer/layers/render_symbol_layer.cpp
+index 90012e1..1e96363 100644
+--- a/src/mln/renderer/layers/render_symbol_layer.cpp
++++ b/src/mln/renderer/layers/render_symbol_layer.cpp
+@@ -796,12 +796,14 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
+     if (!symbolTextAndIconGroup) {
+         symbolTextAndIconGroup = shaders.getShaderGroup(std::string(SymbolTextAndIconShaderName));
+     }
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+     if (!collisionBoxGroup) {
+         collisionBoxGroup = shaders.getShaderGroup(std::string(CollisionBoxShaderName));
+     }
+     if (!collisionCircleGroup) {
+         collisionCircleGroup = shaders.getShaderGroup(std::string(CollisionCircleShaderName));
+     }
++#endif
+ 
+ #if MLN_USE_SYMBOL_INSTANCING
+     if (!staticDataVertices) {
 diff --git a/src/mln/renderer/render_orchestrator.cpp b/src/mln/renderer/render_orchestrator.cpp
-index 776aacf4..f5675fee 100644
+index 776aacf..f5675fe 100644
 --- a/src/mln/renderer/render_orchestrator.cpp
 +++ b/src/mln/renderer/render_orchestrator.cpp
 @@ -1148,15 +1148,13 @@ void RenderOrchestrator::onGlyphsError(const FontStack& fontStack,
@@ -258,7 +391,7 @@ index 776aacf4..f5675fee 100644
      observer->onGlyphsError(fontStack, glyphRange, error);
      observer->onResourceError(error);
 diff --git a/src/mln/renderer/render_source.cpp b/src/mln/renderer/render_source.cpp
-index fc0e7cae..6fb24c03 100644
+index fc0e7ca..6fb24c0 100644
 --- a/src/mln/renderer/render_source.cpp
 +++ b/src/mln/renderer/render_source.cpp
 @@ -29,9 +29,17 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
@@ -305,8 +438,32 @@ index fc0e7cae..6fb24c03 100644
      }
  
      // Not reachable, but placate GCC.
+diff --git a/src/mln/renderer/sources/render_tile_source.cpp b/src/mln/renderer/sources/render_tile_source.cpp
+index f001162..349aa33 100644
+--- a/src/mln/renderer/sources/render_tile_source.cpp
++++ b/src/mln/renderer/sources/render_tile_source.cpp
+@@ -164,6 +164,11 @@ private:
+ 
+ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGroups,
+                                                 PaintParameters& parameters) const {
++#if defined(MLN_DISABLE_EXTRA_SHADERS)
++    (void)debugLayerGroups;
++    (void)parameters;
++    return;
++#else
+     if (!(parameters.debugOptions &
+           (MapDebugOptions::Timestamps | MapDebugOptions::ParseStatus | MapDebugOptions::TileBorders))) {
+         debugLayerGroups.clear();
+@@ -443,6 +448,7 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
+         // if tile borders are not required, erase layer group
+         debugLayerGroups.erase(DebugType::Border);
+     }
++#endif
+ }
+ 
+ RenderTileSource::RenderTileSource(Immutable<style::Source::Impl> impl_, const TaggedScheduler& threadPool_)
 diff --git a/src/mln/renderer/sources/render_vector_source.cpp b/src/mln/renderer/sources/render_vector_source.cpp
-index e3fe92a7..c7db842b 100644
+index e3fe92a..c7db842 100644
 --- a/src/mln/renderer/sources/render_vector_source.cpp
 +++ b/src/mln/renderer/sources/render_vector_source.cpp
 @@ -3,7 +3,9 @@
@@ -341,8 +498,132 @@ index e3fe92a7..c7db842b 100644
                         });
  }
  
+diff --git a/src/mln/shaders/gl/shader_info.cpp b/src/mln/shaders/gl/shader_info.cpp
+index f2e55fc..14f10f0 100644
+--- a/src/mln/shaders/gl/shader_info.cpp
++++ b/src/mln/shaders/gl/shader_info.cpp
+@@ -29,6 +29,7 @@ const std::vector<AttributeInfo> BackgroundShaderInfo::attributes = {
+ };
+ const std::vector<TextureInfo> BackgroundShaderInfo::textures = {};
+ 
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+ // Background Pattern
+ using BackgroundPatternShaderInfo = ShaderInfo<BuiltIn::BackgroundPatternShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -43,6 +44,7 @@ const std::vector<AttributeInfo> BackgroundPatternShaderInfo::attributes = {
+ const std::vector<TextureInfo> BackgroundPatternShaderInfo::textures = {
+     TextureInfo{"u_image", idBackgroundImageTexture},
+ };
++#endif
+ 
+ // Circle
+ using CircleShaderInfo = ShaderInfo<BuiltIn::CircleShader, gfx::Backend::Type::OpenGL>;
+@@ -64,6 +66,7 @@ const std::vector<AttributeInfo> CircleShaderInfo::attributes = {
+ };
+ const std::vector<TextureInfo> CircleShaderInfo::textures = {};
+ 
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+ // Collision Box
+ using CollisionBoxShaderInfo = ShaderInfo<BuiltIn::CollisionBoxShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -107,6 +110,7 @@ const std::vector<AttributeInfo> DebugShaderInfo::attributes = {
+ const std::vector<TextureInfo> DebugShaderInfo::textures = {
+     TextureInfo{"u_overlay", idDebugOverlayTexture},
+ };
++#endif
+ 
+ // Fill
+ using FillShaderInfo = ShaderInfo<BuiltIn::FillShader, gfx::Backend::Type::OpenGL>;
+@@ -192,6 +196,7 @@ const std::vector<AttributeInfo> FillOutlineTriangulatedShaderInfo::attributes =
+ };
+ const std::vector<TextureInfo> FillOutlineTriangulatedShaderInfo::textures = {};
+ 
++#if !defined(MBGL_LAYER_FILL_EXTRUSION_DISABLE_ALL)
+ // Fill Extrusion
+ using FillExtrusionShaderInfo = ShaderInfo<BuiltIn::FillExtrusionShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -231,7 +236,9 @@ const std::vector<AttributeInfo> FillExtrusionPatternShaderInfo::attributes = {
+ const std::vector<TextureInfo> FillExtrusionPatternShaderInfo::textures = {
+     TextureInfo{"u_image", idFillExtrusionImageTexture},
+ };
++#endif
+ 
++#if !defined(MBGL_LAYER_HEATMAP_DISABLE_ALL)
+ // Heatmap
+ using HeatmapShaderInfo = ShaderInfo<BuiltIn::HeatmapShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -260,7 +267,9 @@ const std::vector<TextureInfo> HeatmapTextureShaderInfo::textures = {
+     TextureInfo{"u_image", idHeatmapImageTexture},
+     TextureInfo{"u_color_ramp", idHeatmapColorRampTexture},
+ };
++#endif
+ 
++#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL)
+ // Hillshade Prepare
+ using HillshadePrepareShaderInfo = ShaderInfo<BuiltIn::HillshadePrepareShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -291,7 +300,9 @@ const std::vector<AttributeInfo> HillshadeShaderInfo::attributes = {
+ const std::vector<TextureInfo> HillshadeShaderInfo::textures = {
+     TextureInfo{"u_image", idHillshadeImageTexture},
+ };
++#endif
+ 
++#if !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
+ // Color Relief
+ using ColorReliefShaderInfo = ShaderInfo<BuiltIn::ColorReliefShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -309,6 +320,7 @@ const std::vector<TextureInfo> ColorReliefShaderInfo::textures = {
+     TextureInfo{"u_elevation_stops", idColorReliefElevationStopsTexture},
+     TextureInfo{"u_color_stops", idColorReliefColorStopsTexture},
+ };
++#endif
+ 
+ // Line
+ using LineShaderInfo = ShaderInfo<BuiltIn::LineShader, gfx::Backend::Type::OpenGL>;
+@@ -354,6 +366,7 @@ const std::vector<TextureInfo> LocationIndicatorTexturedInfo::textures = {
+     TextureInfo{"u_image", idLocationIndicatorTexture},
+ };
+ 
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+ // Line Gradient
+ using LineGradientShaderInfo = ShaderInfo<BuiltIn::LineGradientShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -398,6 +411,7 @@ const std::vector<AttributeInfo> LinePatternShaderInfo::attributes = {
+ const std::vector<TextureInfo> LinePatternShaderInfo::textures = {
+     TextureInfo{"u_image", idLineImageTexture},
+ };
++#endif
+ 
+ // Line SDF
+ using LineSDFShaderInfo = ShaderInfo<BuiltIn::LineSDFShader, gfx::Backend::Type::OpenGL>;
+@@ -423,6 +437,7 @@ const std::vector<TextureInfo> LineSDFShaderInfo::textures = {
+     TextureInfo{"u_image", idLineImageTexture},
+ };
+ 
++#if !defined(MLN_DISABLE_EXTRA_SHADERS)
+ // Line gradient SDF
+ using LineGradientSDFShaderInfo = ShaderInfo<BuiltIn::LineGradientSDFShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -446,7 +461,9 @@ const std::vector<TextureInfo> LineGradientSDFShaderInfo::textures = {
+     TextureInfo{"u_image", idLineImageTexture},
+     TextureInfo{"u_image_dash", idLineDashTexture},
+ };
++#endif
+ 
++#if !defined(MBGL_LAYER_RASTER_DISABLE_ALL)
+ // Raster
+ using RasterShaderInfo = ShaderInfo<BuiltIn::RasterShader, gfx::Backend::Type::OpenGL>;
+ 
+@@ -462,6 +479,7 @@ const std::vector<TextureInfo> RasterShaderInfo::textures = {
+     TextureInfo{"u_image0", idRasterImage0Texture},
+     TextureInfo{"u_image1", idRasterImage0Texture},
+ };
++#endif
+ 
+ // Symbol Icon
+ using SymbolIconShaderInfo = ShaderInfo<BuiltIn::SymbolIconShader, gfx::Backend::Type::OpenGL>;
 diff --git a/src/mln/sprite/sprite_parser.cpp b/src/mln/sprite/sprite_parser.cpp
-index 59f638dd..836dc48c 100644
+index 59f638d..836dc48 100644
 --- a/src/mln/sprite/sprite_parser.cpp
 +++ b/src/mln/sprite/sprite_parser.cpp
 @@ -12,7 +12,6 @@
@@ -371,7 +652,7 @@ index 59f638dd..836dc48c 100644
      }
  
 diff --git a/src/mln/style/conversion/geojson_options.cpp b/src/mln/style/conversion/geojson_options.cpp
-index 4226128d..cb465a15 100644
+index 4226128..cb465a1 100644
 --- a/src/mln/style/conversion/geojson_options.cpp
 +++ b/src/mln/style/conversion/geojson_options.cpp
 @@ -159,16 +159,9 @@ std::optional<GeoJSONOptions> Converter<GeoJSONOptions>::operator()(const Conver
@@ -395,7 +676,7 @@ index 4226128d..cb465a15 100644
                         if (!reduce) {
                             error.message =
 diff --git a/src/mln/style/conversion/property_value.cpp b/src/mln/style/conversion/property_value.cpp
-index b145e360..dd72f0fa 100644
+index b145e36..dd72f0f 100644
 --- a/src/mln/style/conversion/property_value.cpp
 +++ b/src/mln/style/conversion/property_value.cpp
 @@ -30,7 +30,12 @@ std::optional<PropertyValue<T>> Converter<PropertyValue<T>>::operator()(const Co
@@ -412,7 +693,7 @@ index b145e360..dd72f0fa 100644
          std::optional<T> constant = convert<T>(value, error);
          if (!constant) {
 diff --git a/src/mln/style/conversion/source.cpp b/src/mln/style/conversion/source.cpp
-index 8412c512..2b27f637 100644
+index 8412c51..2b27f63 100644
 --- a/src/mln/style/conversion/source.cpp
 +++ b/src/mln/style/conversion/source.cpp
 @@ -75,6 +75,7 @@ std::optional<std::unique_ptr<Source>> convertRasterSource(const std::string& id
@@ -466,11 +747,73 @@ index 8412c512..2b27f637 100644
      } else {
          error.message = "invalid source type";
          return std::nullopt;
+diff --git a/src/mln/style/expression/expression.cpp b/src/mln/style/expression/expression.cpp
+index 058c122..6556a18 100644
+--- a/src/mln/style/expression/expression.cpp
++++ b/src/mln/style/expression/expression.cpp
+@@ -3,7 +3,7 @@
+ #include <mln/style/expression/literal.hpp>
+ #include <mln/tile/geometry_tile_data.hpp>
+ 
+-#include <sstream>
++#include <ostream>
+ #include <utility>
+ 
+ namespace mln {
+@@ -39,17 +39,18 @@ void collectGlobalStateRefs(const Expression& expression, std::set<std::string>&
+ } // namespace expression
+ } // namespace style
+ 
+-std::ostream& operator<<(std::ostream& os, const Dependency deps) {
++namespace util {
++
++std::string toString(const style::expression::Dependency deps) {
+     if (deps == Dependency::None) {
+-        os << "None";
+-        return os;
++        return "None";
+     }
+ 
+-    bool any = false;
++    std::string out;
+     const auto add = [&](Dependency dep, std::string_view name) {
+         if (deps & dep) {
+-            os << (any ? "|" : std::string_view{}) << name;
+-            any = true;
++            if (!out.empty()) out.push_back('|');
++            out.append(name);
+         }
+     };
+ 
+@@ -63,19 +64,15 @@ std::ostream& operator<<(std::ostream& os, const Dependency deps) {
+     add(Dependency::Elevation, "Elevation");
+     add(Dependency::GlobalState, "GlobalState");
+ 
+-    return os;
++    return out;
+ }
+ 
+-namespace util {
++} // namespace util
+ 
+-std::string toString(const style::expression::Dependency deps) {
+-    std::ostringstream ss;
+-    ss << deps;
+-    return ss.str();
++std::ostream& operator<<(std::ostream& os, const Dependency deps) {
++    return os << util::toString(deps);
+ }
+ 
+-} // namespace util
+-
+ namespace style {
+ namespace expression {
+ 
 diff --git a/src/mln/style/expression/parsing_context.cpp b/src/mln/style/expression/parsing_context.cpp
-index 4cf65dd7..fe33c27d 100644
+index 4cf65dd..3af59ef 100644
 --- a/src/mln/style/expression/parsing_context.cpp
 +++ b/src/mln/style/expression/parsing_context.cpp
-@@ -123,10 +123,12 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
+@@ -123,9 +123,11 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
       {"boolean", Assertion::parse},
       {"case", Case::parse},
       {"coalesce", Coalesce::parse},
@@ -482,7 +825,6 @@ index 4cf65dd7..fe33c27d 100644
       {"image", ImageExpression::parse},
       {"interpolate", parseInterpolate},
       {"interpolate-hcl", parseInterpolate},
-      {"interpolate-lab", parseInterpolate},
 @@ -135,7 +137,9 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
       {"literal", Literal::parse},
       {"match", parseMatch},
@@ -504,7 +846,7 @@ index 4cf65dd7..fe33c27d 100644
       {"slice", Slice::parse},
       {"semiliteral", Semiliteral::parse}});
 diff --git a/src/mln/style/sources/geojson_source_impl.cpp b/src/mln/style/sources/geojson_source_impl.cpp
-index 0cfd4dfd..afdfa9fd 100644
+index 0cfd4df..afdfa9f 100644
 --- a/src/mln/style/sources/geojson_source_impl.cpp
 +++ b/src/mln/style/sources/geojson_source_impl.cpp
 @@ -109,6 +109,7 @@ std::shared_ptr<GeoJSONData> GeoJSONData::create(const GeoJSON& geoJSON,
@@ -524,7 +866,7 @@ index 0cfd4dfd..afdfa9fd 100644
      mapbox::geojsonvt::Options vtOptions;
      vtOptions.maxZoom = options->maxzoom;
 diff --git a/src/mln/style/style_impl.cpp b/src/mln/style/style_impl.cpp
-index af17e726..31d796cd 100644
+index af17e72..31d796c 100644
 --- a/src/mln/style/style_impl.cpp
 +++ b/src/mln/style/style_impl.cpp
 @@ -303,11 +303,8 @@ Layer* Style::Impl::addLayer(std::unique_ptr<Layer> layer, const std::optional<s
@@ -542,7 +884,7 @@ index af17e726..31d796cd 100644
      }
  
 diff --git a/src/mln/text/language_tag.cpp b/src/mln/text/language_tag.cpp
-index 3cbf2eed..70cde8ad 100644
+index 3cbf2ee..70cde8a 100644
 --- a/src/mln/text/language_tag.cpp
 +++ b/src/mln/text/language_tag.cpp
 @@ -13,8 +13,6 @@
@@ -585,7 +927,7 @@ index 3cbf2eed..70cde8ad 100644
  }
  } // end namespace mln
 diff --git a/src/mln/tile/custom_vector_tile.cpp b/src/mln/tile/custom_vector_tile.cpp
-index bd2768b4..1f361e98 100644
+index bd2768b..1f361e9 100644
 --- a/src/mln/tile/custom_vector_tile.cpp
 +++ b/src/mln/tile/custom_vector_tile.cpp
 @@ -1,5 +1,7 @@
@@ -608,8 +950,21 @@ index bd2768b4..1f361e98 100644
              break;
          default:
              assert(false && "Unhandled TileDataFormat");
+diff --git a/src/mln/tile/tile_id_io.cpp b/src/mln/tile/tile_id_io.cpp
+index 3289cef..718df19 100644
+--- a/src/mln/tile/tile_id_io.cpp
++++ b/src/mln/tile/tile_id_io.cpp
+@@ -1,7 +1,7 @@
+ #include <mln/tile/tile_id.hpp>
+ #include <mln/util/string.hpp>
+ 
+-#include <iostream>
++#include <ostream>
+ 
+ namespace mln {
+ 
 diff --git a/src/mln/tile/vector_mvt_tile_data.cpp b/src/mln/tile/vector_mvt_tile_data.cpp
-index a9f4bb03..a2e49fc1 100644
+index a9f4bb0..a2e49fc 100644
 --- a/src/mln/tile/vector_mvt_tile_data.cpp
 +++ b/src/mln/tile/vector_mvt_tile_data.cpp
 @@ -4,7 +4,7 @@
@@ -621,8 +976,207 @@ index a9f4bb03..a2e49fc1 100644
  #include <mlt/decoder.hpp>
  #endif
  
+diff --git a/src/mln/util/action_journal.cpp b/src/mln/util/action_journal.cpp
+index b7ba8a5..193e156 100644
+--- a/src/mln/util/action_journal.cpp
++++ b/src/mln/util/action_journal.cpp
+@@ -4,6 +4,14 @@
+ namespace mln {
+ namespace util {
+ 
++#if defined(MLN_DISABLE_ACTION_JOURNAL)
++ActionJournal::ActionJournal(const Map&, const ActionJournalOptions&) {}
++ActionJournal::~ActionJournal() = default;
++std::string ActionJournal::getLogDirectory() const { return {}; }
++std::vector<std::string> ActionJournal::getLogFiles() const { return {}; }
++std::vector<std::string> ActionJournal::getLog() { return {}; }
++void ActionJournal::clearLog() {}
++#else
+ ActionJournal::ActionJournal(const Map& map, const ActionJournalOptions& options)
+     : impl(std::make_unique<Impl>(map, options)) {
+     impl->onMapCreate();
+@@ -28,6 +36,7 @@ std::vector<std::string> ActionJournal::getLog() {
+ void ActionJournal::clearLog() {
+     impl->clearLog();
+ }
++#endif
+ 
+ } // namespace util
+ } // namespace mln
+diff --git a/src/mln/util/action_journal_impl.cpp b/src/mln/util/action_journal_impl.cpp
+index c54b94b..d2f474d 100644
+--- a/src/mln/util/action_journal_impl.cpp
++++ b/src/mln/util/action_journal_impl.cpp
+@@ -1,3 +1,4 @@
++#if !defined(MLN_DISABLE_ACTION_JOURNAL)
+ #include <mln/util/action_journal_impl.hpp>
+ #include <mln/util/logging.hpp>
+ #include <mln/util/monotonic_timer.hpp>
+@@ -636,3 +637,4 @@ void ActionJournal::Impl::logToFile(const std::string& value) {
+ 
+ } // namespace util
+ } // namespace mln
++#endif
+diff --git a/src/mln/util/action_journal_impl.hpp b/src/mln/util/action_journal_impl.hpp
+index 93f5b1b..cda742a 100644
+--- a/src/mln/util/action_journal_impl.hpp
++++ b/src/mln/util/action_journal_impl.hpp
+@@ -4,6 +4,17 @@
+ #include <mln/util/action_journal_options.hpp>
+ #include <mln/map/map_observer.hpp>
+ 
++#if defined(MLN_DISABLE_ACTION_JOURNAL)
++namespace mln {
++namespace util {
++class ActionJournal::Impl : public MapObserver {
++public:
++    void onMapCreate() {}
++    void onMapDestroy() {}
++};
++} // namespace util
++} // namespace mln
++#else
+ #include <fstream>
+ 
+ namespace mln {
+@@ -123,3 +134,4 @@ protected:
+ 
+ } // namespace util
+ } // namespace mln
++#endif
+diff --git a/src/mln/util/io.cpp b/src/mln/util/io.cpp
+index 9be660e..8fdf5a9 100644
+--- a/src/mln/util/io.cpp
++++ b/src/mln/util/io.cpp
+@@ -5,9 +5,6 @@
+ #include <cstdio>
+ #include <cerrno>
+ #include <cstring>
+-#include <iostream>
+-#include <sstream>
+-#include <fstream>
+ #include <system_error>
+ 
+ #if defined(__GNUC__) && !defined(WIN32)
+@@ -41,35 +38,58 @@ void write_file(const std::string &filename, const std::string &data) {
+ std::string read_file(const std::string &filename) {
+     MLN_TRACE_FUNC();
+ 
+-    std::ifstream file(util::pathFromUTF8(filename), std::ios::binary);
+-    if (file.good()) {
+-        std::stringstream data;
+-        data << file.rdbuf();
+-        return data.str();
+-    } else {
+-        throw std::runtime_error(std::string("Cannot read file ") + filename);
++    if (auto data = readFile(filename, std::nullopt)) {
++        return std::move(*data);
+     }
++    throw std::runtime_error(std::string("Cannot read file ") + filename);
++}
++
++static FILE *openFile(const std::string &filename, const char *mode) {
++#if defined(_WIN32)
++    std::wstring wmode(mode, mode + std::strlen(mode));
++    return _wfopen(util::pathFromUTF8(filename).c_str(), wmode.c_str());
++#else
++    return fopen(filename.c_str(), mode);
++#endif
+ }
+ 
+ std::optional<std::string> readFile(const std::string &filename,
+                                     const std::optional<std::pair<uint64_t, uint64_t>> &dataRange) {
+     MLN_TRACE_FUNC();
+ 
+-    std::ifstream file(util::pathFromUTF8(filename), std::ios::binary);
+-    if (file.good()) {
+-        if (dataRange) {
+-            size_t size = static_cast<size_t>(dataRange->second - dataRange->first + 1);
+-            std::string data(size, '\0');
+-            file.seekg(static_cast<std::streampos>(dataRange->first));
+-            file.read(data.data(), static_cast<std::streamsize>(size));
+-            return data;
+-        } else {
+-            std::stringstream data;
+-            data << file.rdbuf();
+-            return data.str();
++    FILE *fd = openFile(filename, "rb");
++    if (!fd) {
++        return {};
++    }
++    std::string data;
++    if (dataRange) {
++        const size_t size = static_cast<size_t>(dataRange->second - dataRange->first + 1);
++        if (fseek(fd, static_cast<long>(dataRange->first), SEEK_SET) != 0) {
++            fclose(fd);
++            return {};
++        }
++        data.resize(size);
++        const size_t n = fread(data.data(), 1, size, fd);
++        data.resize(n);
++    } else {
++        if (fseek(fd, 0, SEEK_END) == 0) {
++            const long len = ftell(fd);
++            if (len >= 0 && fseek(fd, 0, SEEK_SET) == 0) {
++                data.resize(static_cast<size_t>(len));
++                const size_t n = fread(data.data(), 1, static_cast<size_t>(len), fd);
++                data.resize(n);
++                fclose(fd);
++                return data;
++            }
++            fseek(fd, 0, SEEK_SET);
++        }
++        char buf[4096];
++        while (const size_t n = fread(buf, 1, sizeof(buf), fd)) {
++            data.append(buf, n);
+         }
+     }
+-    return {};
++    fclose(fd);
++    return data;
+ }
+ 
+ void deleteFile(const std::string &filename) {
+@@ -84,15 +104,31 @@ void deleteFile(const std::string &filename) {
+ void copyFile(const std::string &destination, const std::string &source) {
+     MLN_TRACE_FUNC();
+ 
+-    std::ifstream src(util::pathFromUTF8(source), std::ios::binary);
+-    if (!src.good()) {
++    FILE *src = openFile(source, "rb");
++    if (!src) {
+         throw IOException(errno, "Cannot read file " + source);
+     }
+-    std::ofstream dst(util::pathFromUTF8(destination), std::ios::binary);
+-    if (!dst.good()) {
+-        throw IOException(errno, "Cannot write file " + destination);
++    FILE *dst = openFile(destination, MBGL_FOPEN_MODE_WBE);
++    if (!dst) {
++        const int err = errno;
++        fclose(src);
++        throw IOException(err, "Cannot write file " + destination);
++    }
++    char buf[8192];
++    bool ok = true;
++    while (const size_t n = fread(buf, 1, sizeof(buf), src)) {
++        if (fwrite(buf, 1, n, dst) != n) {
++            ok = false;
++            break;
++        }
++    }
++    const int err = errno;
++    if (ferror(src)) ok = false;
++    fclose(src);
++    if (fclose(dst) != 0) ok = false;
++    if (!ok) {
++        throw IOException(err, "Cannot write file " + destination);
+     }
+-    dst << src.rdbuf();
+ }
+ 
+ } // namespace util
 diff --git a/src/mln/util/logging.cpp b/src/mln/util/logging.cpp
-index 99a7f82a..93041b06 100644
+index 99a7f82..93041b0 100644
 --- a/src/mln/util/logging.cpp
 +++ b/src/mln/util/logging.cpp
 @@ -8,8 +8,8 @@
@@ -669,8 +1223,183 @@ index 99a7f82a..93041b06 100644
  }
  
  } // namespace mln
+diff --git a/src/mln/util/mapbox.cpp b/src/mln/util/mapbox.cpp
+index 88be8cb..6843c81 100644
+--- a/src/mln/util/mapbox.cpp
++++ b/src/mln/util/mapbox.cpp
+@@ -10,7 +10,7 @@
+ #include <vector>
+ #include <map>
+ #include <cstring>
+-#include <regex>
++#include <string_view>
+ 
+ namespace mln {
+ namespace util {
+@@ -51,66 +51,90 @@ bool isCanonicalURL(const TileServerOptions& tileServerOptions, const std::strin
+     return url.starts_with(protocol);
+ }
+ 
+-std::map<std::string, std::string> createTokenMap(const std::string& urlTemplate, const std::string& url) {
+-    const URL parsedUrl(url);
+-
+-    // e.g. tiles/satellite/tiles.json
+-    auto path = url.substr(parsedUrl.path.first, parsedUrl.path.second);
+-
+-    // --- find tokens in the urlTemplate (such as {path}, ...)
+-    std::regex r(R"(\{(domain|path|directory|filename|extension)\})");
+-    std::vector<std::pair<std::string, std::string>> tokenList;
+-    for (std::sregex_iterator i = std::sregex_iterator(urlTemplate.begin(), urlTemplate.end(), r);
+-         i != std::sregex_iterator();
+-         ++i) {
+-        const std::smatch& m = *i;
+-        if (!m.empty()) {
+-            auto captureGroupValue = m[1].str();
+-            if (!captureGroupValue.empty()) {
+-                std::pair<std::string, std::string> tokenInfo;
+-                tokenInfo.first = captureGroupValue;
+-                tokenList.push_back(tokenInfo);
+-            }
++namespace {
++struct TemplatePart {
++    std::string literal;
++    std::string token;
++};
++
++std::vector<TemplatePart> splitTemplate(std::string_view tpl, bool namedOnly, std::string& tail) {
++    std::vector<TemplatePart> parts;
++    size_t pos = 0;
++    while (pos < tpl.size()) {
++        const size_t open = tpl.find('{', pos);
++        if (open == std::string_view::npos) break;
++        const size_t close = tpl.find('}', open + 1);
++        if (close == std::string_view::npos) break;
++        const std::string_view name = tpl.substr(open + 1, close - open - 1);
++        const bool valid = namedOnly
++                               ? (name == "domain" || name == "path" || name == "directory" ||
++                                  name == "filename" || name == "extension")
++                               : !name.empty();
++        if (!valid) {
++            pos = close + 1;
++            continue;
+         }
++        parts.push_back({std::string(tpl.substr(pos, open - pos)), std::string(name)});
++        pos = close + 1;
+     }
++    tail.assign(tpl.substr(pos));
++    return parts;
++}
++} // namespace
+ 
+-    // --- extract token values
+-    // /tiles{path}/tiles.json in tiles/satellite/tiles.json
+-    // e.g. path = /satellite
+-    std::regex tokenPattern(R"(\{domain\}|\{path\}|\{directory\}|\{filename\}|\{extension\})");
+-    std::string templatePattern = std::regex_replace(
+-        urlTemplate, tokenPattern, "(.+)", std::regex_constants::match_any);
+-    std::regex r2(templatePattern);
+-    int idx = 0;
+-    for (std::sregex_iterator i = std::sregex_iterator(path.begin(), path.end(), r2); i != std::sregex_iterator();
+-         ++i) {
+-        const std::smatch& m = *i;
+-        if (!m.empty()) {
+-            auto captureGroupValue = m[1].str();
+-            if (!captureGroupValue.empty()) {
+-                tokenList[idx].second = captureGroupValue;
+-                idx++;
+-            }
++std::map<std::string, std::string> createTokenMap(const std::string& urlTemplate, const std::string& url) {
++    const URL parsedUrl(url);
++    const auto path = url.substr(parsedUrl.path.first, parsedUrl.path.second);
++    std::string tail;
++    auto parts = splitTemplate(urlTemplate, true, tail);
++    std::map<std::string, std::string> tokenMap;
++    if (parts.empty() || !path.starts_with(parts[0].literal)) {
++        return tokenMap;
++    }
++    size_t cur = parts[0].literal.size();
++    for (size_t i = 0; i < parts.size(); ++i) {
++        const std::string& nextLit = (i + 1 < parts.size()) ? parts[i + 1].literal : tail;
++        size_t nextPos = std::string::npos;
++        if (nextLit.empty()) {
++            nextPos = path.size();
++        } else {
++            nextPos = (i + 1 < parts.size()) ? path.find(nextLit, cur + 1) : path.rfind(nextLit);
++        }
++        if (nextPos == std::string::npos || nextPos <= cur) {
++            return tokenMap;
+         }
++        tokenMap[parts[i].token] = path.substr(cur, nextPos - cur);
++        cur = nextPos + nextLit.size();
+     }
+-
+-    std::map<std::string, std::string> tokenMap;
+-    std::copy(tokenList.begin(), tokenList.end(), std::inserter(tokenMap, tokenMap.begin()));
+-
+     return tokenMap;
+ }
+ 
+ bool isNormalizedSourceURL(const std::string& baseURL, const std::string& urlTemplate, const std::string& url) {
+-    if (baseURL.empty() || urlTemplate.empty()) {
++    if (baseURL.empty() || urlTemplate.empty() || !url.starts_with(baseURL)) {
+         return false;
+     }
+-
+-    std::regex tokenPattern(R"(\{.+\})");
+-    std::string urlPattern = std::regex_replace(urlTemplate, tokenPattern, "(.+)", std::regex_constants::match_any) +
+-                             "(.*)";
+-    std::string pattern(baseURL + urlPattern);
+-
+-    return std::regex_match(url, std::regex(pattern));
++    std::string tail;
++    const auto parts = splitTemplate(urlTemplate, false, tail);
++    const std::string_view rest(url.data() + baseURL.size(), url.size() - baseURL.size());
++    if (parts.empty()) {
++        return rest.starts_with(tail);
++    }
++    if (!rest.starts_with(parts[0].literal)) {
++        return false;
++    }
++    size_t cur = parts[0].literal.size();
++    for (size_t i = 0; i < parts.size(); ++i) {
++        const std::string& nextLit = (i + 1 < parts.size()) ? parts[i + 1].literal : tail;
++        if (cur >= rest.size()) return false;
++        if (nextLit.empty()) {
++            cur = rest.size();
++        } else {
++            const size_t found = rest.find(nextLit, cur + 1);
++            if (found == std::string_view::npos) return false;
++            cur = found + nextLit.size();
++        }
++    }
++    return true;
+ }
+ 
+ bool isNormalizedURL(const TileServerOptions& tileServerOptions, const std::string& str) {
+diff --git a/src/mln/util/string.cpp b/src/mln/util/string.cpp
+index 2c1a533..5b8996c 100644
+--- a/src/mln/util/string.cpp
++++ b/src/mln/util/string.cpp
+@@ -4,7 +4,7 @@
+ #include <rapidjson/stringbuffer.h>
+ 
+ #include <cassert>
+-#include <sstream>
++#include <functional>
+ 
+ namespace mln {
+ namespace util {
+@@ -38,7 +38,7 @@ std::string toString(uint64_t t) {
+ }
+ 
+ std::string toString(const std::thread::id& t) {
+-    return ((std::stringstream{}) << t).str();
++    return toString(static_cast<uint64_t>(std::hash<std::thread::id>{}(t)));
+ }
+ 
+ std::string toString(double t, bool decimal) {
 diff --git a/vendor/csscolorparser/csscolorparser.cpp b/vendor/csscolorparser/csscolorparser.cpp
-index c7195ae6..4f721363 100644
+index c7195ae..4f72136 100644
 --- a/vendor/csscolorparser/csscolorparser.cpp
 +++ b/vendor/csscolorparser/csscolorparser.cpp
 @@ -26,7 +26,6 @@
@@ -702,7 +1431,7 @@ index c7195ae6..4f721363 100644
      return elems;
  }
 diff --git a/vendor/sqlite.cmake b/vendor/sqlite.cmake
-index f0efcf2a..8df9e8c5 100644
+index f0efcf2..8df9e8c 100644
 --- a/vendor/sqlite.cmake
 +++ b/vendor/sqlite.cmake
 @@ -29,6 +29,50 @@ target_compile_definitions(
