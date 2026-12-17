@@ -90,10 +90,70 @@ index 27026fe..ee61afe 100644
      list(APPEND EXPORT_TARGETS mbgl-rustutils rustutils)
  else()
 diff --git a/platform/default/src/mln/storage/database_file_source.cpp b/platform/default/src/mln/storage/database_file_source.cpp
-index 61d2ca6..0517e93 100644
+index 61d2ca6..83116ac 100644
 --- a/platform/default/src/mln/storage/database_file_source.cpp
 +++ b/platform/default/src/mln/storage/database_file_source.cpp
-@@ -134,6 +134,11 @@ public:
+@@ -72,6 +72,51 @@ public:
+         callback(db->setMaximumAmbientCacheSize(size));
+     }
+ 
++#if defined(MLN_DISABLE_OFFLINE_DOWNLOAD)
++    void listRegions(const std::function<void(expected<OfflineRegions, std::exception_ptr>)>& callback) {
++        callback(OfflineRegions{});
++    }
++
++    void getRegion(const int64_t,
++                   const std::function<void(expected<std::optional<OfflineRegion>, std::exception_ptr>)>& callback) {
++        callback(std::optional<OfflineRegion>{});
++    }
++
++    void createRegion(const OfflineRegionDefinition&,
++                      const OfflineRegionMetadata&,
++                      const std::function<void(expected<OfflineRegion, std::exception_ptr>)>& callback) {
++        callback(unexpected<std::exception_ptr>(
++            std::make_exception_ptr(std::runtime_error("Offline downloads disabled."))));
++    }
++
++    void mergeOfflineRegions(const std::string&,
++                             const std::function<void(expected<OfflineRegions, std::exception_ptr>)>& callback) {
++        callback(OfflineRegions{});
++    }
++
++    void updateMetadata(const int64_t,
++                        const OfflineRegionMetadata& metadata,
++                        const std::function<void(expected<OfflineRegionMetadata, std::exception_ptr>)>& callback) {
++        callback(metadata);
++    }
++
++    void getRegionStatus(int64_t regionID,
++                         const std::function<void(expected<OfflineRegionStatus, std::exception_ptr>)>& callback) {
++        if (auto download = getDownload(regionID)) {
++            callback(download.value()->getStatus());
++        } else {
++            callback(unexpected<std::exception_ptr>(download.error()));
++        }
++    }
++
++    void deleteRegion(OfflineRegion, const std::function<void(std::exception_ptr)>& callback) {
++        callback(nullptr);
++    }
++
++    void invalidateRegion(int64_t, const std::function<void(std::exception_ptr)>& callback) {
++        callback(nullptr);
++    }
++#else
+     void listRegions(const std::function<void(expected<OfflineRegions, std::exception_ptr>)>& callback) {
+         callback(db->listRegions());
+     }
+@@ -115,6 +160,7 @@ public:
+     void invalidateRegion(int64_t regionID, const std::function<void(std::exception_ptr)>& callback) {
+         callback(db->invalidateRegion(regionID));
+     }
++#endif
+ 
+     void setRegionObserver(int64_t regionID, std::unique_ptr<OfflineRegionObserver> observer) {
+         if (auto download = getDownload(regionID)) {
+@@ -134,6 +180,11 @@ public:
  
  private:
      expected<OfflineDownload*, std::exception_ptr> getDownload(int64_t regionID) {
@@ -105,7 +165,7 @@ index 61d2ca6..0517e93 100644
          if (!onlineFileSource) {
              return unexpected<std::exception_ptr>(
                  std::make_exception_ptr(std::runtime_error("Network file source unavailable.")));
-@@ -150,6 +155,7 @@ private:
+@@ -150,6 +201,7 @@ private:
          auto download = std::make_unique<OfflineDownload>(
              regionID, std::move(definition.value()), *db, *onlineFileSource);
          return downloads.emplace(regionID, std::move(download)).first->second.get();
@@ -240,6 +300,23 @@ index e3fe92a..c7db842 100644
                         });
  }
  
+diff --git a/src/mln/style/conversion/property_value.cpp b/src/mln/style/conversion/property_value.cpp
+index b145e36..dd72f0f 100644
+--- a/src/mln/style/conversion/property_value.cpp
++++ b/src/mln/style/conversion/property_value.cpp
+@@ -30,7 +30,12 @@ std::optional<PropertyValue<T>> Converter<PropertyValue<T>>::operator()(const Co
+         }
+         expression = PropertyExpression<T>(std::move(*parsed));
+     } else if (isObject(value)) {
++#if defined(MLN_DISABLE_LEGACY_STOPS)
++        error.message = "legacy property functions are disabled";
++        return std::nullopt;
++#else
+         expression = convertFunctionToExpression<T>(value, error, convertTokens);
++#endif
+     } else {
+         std::optional<T> constant = convert<T>(value, error);
+         if (!constant) {
 diff --git a/src/mln/style/conversion/source.cpp b/src/mln/style/conversion/source.cpp
 index 8412c51..2b27f63 100644
 --- a/src/mln/style/conversion/source.cpp
@@ -333,14 +410,21 @@ index 3bd4d71..c9907d8 100644
  #endif
  
 diff --git a/vendor/sqlite.cmake b/vendor/sqlite.cmake
-index f0efcf2..4420506 100644
+index f0efcf2..7bf13e9 100644
 --- a/vendor/sqlite.cmake
 +++ b/vendor/sqlite.cmake
-@@ -29,6 +29,22 @@ target_compile_definitions(
+@@ -29,6 +29,50 @@ target_compile_definitions(
      PRIVATE SQLITE_OMIT_LOAD_EXTENSION SQLITE_THREADSAFE
  )
  
 +if(CMAKE_SYSTEM_NAME STREQUAL "Android")
++    target_compile_options(
++        mbgl-vendor-sqlite
++        PRIVATE
++            -fno-exceptions
++            -fno-unwind-tables
++            -fno-asynchronous-unwind-tables
++    )
 +    target_compile_definitions(
 +        mbgl-vendor-sqlite
 +        PRIVATE
@@ -352,6 +436,27 @@ index f0efcf2..4420506 100644
 +            SQLITE_OMIT_COMPLETE
 +            SQLITE_OMIT_TRACE
 +            SQLITE_OMIT_EXPLAIN
++            SQLITE_OMIT_JSON
++            SQLITE_OMIT_AUTHORIZATION
++            SQLITE_OMIT_AUTOMATIC_INDEX
++            SQLITE_OMIT_BLOB_LITERAL
++            SQLITE_OMIT_BTREECOUNT
++            SQLITE_OMIT_CASE_SENSITIVE_LIKE_PRAGMA
++            SQLITE_OMIT_COMPILEOPTION_DIAGS
++            SQLITE_OMIT_DATETIME_FUNCS
++            SQLITE_OMIT_GENERATED_COLUMNS
++            SQLITE_OMIT_GET_TABLE
++            SQLITE_OMIT_HEX_INTEGER
++            SQLITE_OMIT_INCRBLOB
++            SQLITE_OMIT_INTEGRITY_CHECK
++            SQLITE_OMIT_INTROSPECTION_PRAGMAS
++            SQLITE_OMIT_LOCALTIME
++            SQLITE_OMIT_LOOKASIDE
++            SQLITE_OMIT_SCHEMA_PRAGMAS
++            SQLITE_OMIT_TCL_VARIABLE
++            SQLITE_UNTESTABLE
++            SQLITE_LIKE_DOESNT_MATCH_BLOBS
++            SQLITE_DEFAULT_MEMSTATUS=0
 +            SQLITE_DQS=0
 +    )
 +endif()

@@ -22,7 +22,8 @@ function(mln_ffi_configure_options)
       MLN_DISABLE_IMAGE_SOURCE
       MLN_DISABLE_CUSTOM_SOURCES
       MLN_DISABLE_ACTION_JOURNAL
-      MLN_DISABLE_OFFLINE_DOWNLOAD)
+      MLN_DISABLE_OFFLINE_DOWNLOAD
+      MLN_DISABLE_LEGACY_STOPS)
     add_link_options(
       $<$<CONFIG:Release>:-flto> $<$<CONFIG:Release>:-fuse-ld=lld>
       $<$<CONFIG:Release>:LINKER:--icf=all>

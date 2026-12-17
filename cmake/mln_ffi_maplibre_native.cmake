@@ -65,11 +65,13 @@ function(mln_ffi_add_maplibre_native)
     endforeach()
   endif()
 
-  include("${MLN_FFI_SOURCE_DIR}/vendor/nunicode.cmake")
-  if(WIN32)
-    # nunicode marks its public functions for DLL export on Windows even when
-    # built as a static library. It is an implementation detail of the C API.
-    target_compile_definitions(mbgl-vendor-nunicode PRIVATE NU_EXPORT=)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    include("${MLN_FFI_SOURCE_DIR}/vendor/nunicode.cmake")
+    if(WIN32)
+      # nunicode marks its public functions for DLL export on Windows even when
+      # built as a static library. It is an implementation detail of the C API.
+      target_compile_definitions(mbgl-vendor-nunicode PRIVATE NU_EXPORT=)
+    endif()
   endif()
   include("${MLN_FFI_SOURCE_DIR}/vendor/sqlite.cmake")
 

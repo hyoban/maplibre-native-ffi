@@ -20,23 +20,18 @@ function(mln_ffi_configure_platform_dependencies target)
       MLN_FFI_ARCHIVE_FORMAT
       elf
       MLN_FFI_STATIC_ARCHIVES
-      "mbgl-vendor-icu"
+      ""
       MLN_FFI_TEST_SUPPORTED
       ${android_test_supported})
 endfunction()
 
 function(mln_ffi_configure_platform target)
-  include("${MLN_FFI_SOURCE_DIR}/vendor/icu.cmake")
-
   set(MLN_FFI_VENDOR_ANDROID_SOURCES
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/text/bidi.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/android/src/attach_env.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/android/src/bitmap.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/android/src/jni.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/android/MapLibreAndroid/src/cpp/text/local_glyph_rasterizer.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/i18n.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/png_writer.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/string_stdlib.cpp)
+  )
 
   set(MLN_FFI_ANDROID_SOURCES
       ${PROJECT_SOURCE_DIR}/src/platform/android/file_sources.cpp
@@ -45,6 +40,7 @@ function(mln_ffi_configure_platform target)
       ${PROJECT_SOURCE_DIR}/src/platform/android/hardware_buffer.cpp
       ${PROJECT_SOURCE_DIR}/src/platform/android/http_file_source.cpp
       ${PROJECT_SOURCE_DIR}/src/platform/android/i18n.cpp
+      ${PROJECT_SOURCE_DIR}/src/platform/android/icu_text.cpp
       ${PROJECT_SOURCE_DIR}/src/platform/android/java_vm.cpp
       ${PROJECT_SOURCE_DIR}/src/platform/android/collator.cpp
       ${PROJECT_SOURCE_DIR}/src/platform/android/number_format.cpp
@@ -66,12 +62,9 @@ function(mln_ffi_configure_platform target)
     PRIVATE
       ${MLN_FFI_SOURCE_DIR}/platform/android/src
       ${MLN_FFI_SOURCE_DIR}/platform/android/MapLibreAndroid/src/cpp/text
-      ${MLN_FFI_SOURCE_DIR}/platform/default/include
-      ${MLN_FFI_SOURCE_DIR}/vendor/icu/include)
+      ${MLN_FFI_SOURCE_DIR}/platform/default/include ${MLN_FFI_SOURCE_DIR}/src)
 
   target_link_libraries(
     ${target}
-    PRIVATE
-      MapLibreNative::Base::jni.hpp mbgl-vendor-icu
-      MLN_FFI::PlatformDependencies)
+    PRIVATE MapLibreNative::Base::jni.hpp MLN_FFI::PlatformDependencies)
 endfunction()

@@ -91,30 +91,32 @@ function(mln_ffi_add_core_components target)
     NOTICES
     "${vendor}/unordered_dense/LICENSE"
     unordered_dense.txt)
-  mln_ffi_add_component(
-    ${target}
-    icu
-    https://github.com/unicode-org/icu
-    ICU
-    SOURCE
-    "${vendor}/icu"
-    PARENT
-    maplibre-native
-    NOTICES
-    "${vendor}/icu/LICENSE"
-    icu.txt)
-  mln_ffi_add_component(
-    ${target}
-    nunicode
-    https://github.com/alekseyt/nunicode
-    MIT
-    SOURCE
-    "${vendor}/nunicode"
-    PARENT
-    maplibre-native
-    NOTICES
-    "${vendor}/nunicode/LICENSE"
-    nunicode.txt)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+    mln_ffi_add_component(
+      ${target}
+      icu
+      https://github.com/unicode-org/icu
+      ICU
+      SOURCE
+      "${vendor}/icu"
+      PARENT
+      maplibre-native
+      NOTICES
+      "${vendor}/icu/LICENSE"
+      icu.txt)
+    mln_ffi_add_component(
+      ${target}
+      nunicode
+      https://github.com/alekseyt/nunicode
+      MIT
+      SOURCE
+      "${vendor}/nunicode"
+      PARENT
+      maplibre-native
+      NOTICES
+      "${vendor}/nunicode/LICENSE"
+      nunicode.txt)
+  endif()
   mln_ffi_add_component(
     ${target}
     sqlite
@@ -124,20 +126,22 @@ function(mln_ffi_add_core_components target)
     "${vendor}/sqlite"
     PARENT
     maplibre-native)
-  mln_ffi_add_component(
-    ${target}
-    maplibre-tile-spec
-    https://github.com/maplibre/maplibre-tile-spec
-    "MIT OR Apache-2.0"
-    SOURCE
-    "${vendor}/maplibre-tile-spec"
-    PARENT
-    maplibre-native
-    NOTICES
-    "${vendor}/maplibre-tile-spec/LICENSE-MIT"
-    maplibre-tile-spec-mit.txt
-    "${vendor}/maplibre-tile-spec/LICENSE-APACHE"
-    maplibre-tile-spec-apache.txt)
+  if(MLN_WITH_MLT)
+    mln_ffi_add_component(
+      ${target}
+      maplibre-tile-spec
+      https://github.com/maplibre/maplibre-tile-spec
+      "MIT OR Apache-2.0"
+      SOURCE
+      "${vendor}/maplibre-tile-spec"
+      PARENT
+      maplibre-native
+      NOTICES
+      "${vendor}/maplibre-tile-spec/LICENSE-MIT"
+      maplibre-tile-spec-mit.txt
+      "${vendor}/maplibre-tile-spec/LICENSE-APACHE"
+      maplibre-tile-spec-apache.txt)
+  endif()
   if(TARGET fastpfor-lib)
     mln_ffi_add_component(
       ${target}
