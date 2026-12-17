@@ -1,9 +1,10 @@
-Lets Android builds compile out unused tile decoders, layers, shaders, and
-journal/download subsystems under LTO, and trims unused SQLite features.
+Lets Android builds compile out unused tile decoders, layers, shaders,
+expressions, clustering, and journal/download subsystems under LTO, and avoids
+<sstream> in hot engine modules.
 Upstream: not proposed
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 27026fe..ee61afe 100644
+index 27026fe4..6a8c7248 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -16,6 +16,7 @@ option(MLN_WITH_VULKAN "Build with Vulkan renderer" OFF)
@@ -39,7 +40,7 @@ index 27026fe..ee61afe 100644
      ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile.cpp
      ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile.hpp
      ${PROJECT_SOURCE_DIR}/src/mln/tile/vector_mvt_tile_data.cpp
-@@ -1039,6 +1043,14 @@ list(APPEND SRC_FILES
+@@ -1038,6 +1042,14 @@ list(APPEND SRC_FILES
      ${PROJECT_SOURCE_DIR}/src/mln/util/weak_immutable.hpp
      ${PROJECT_SOURCE_DIR}/src/mln/util/work_request.cpp
  )
@@ -65,7 +66,7 @@ index 27026fe..ee61afe 100644
  include(${PROJECT_SOURCE_DIR}/vendor/supercluster.cmake)
  include(${PROJECT_SOURCE_DIR}/vendor/expected-lite.cmake)
  include(${PROJECT_SOURCE_DIR}/vendor/kdbush.cmake)
-@@ -1186,7 +1196,7 @@ target_link_libraries(
+@@ -1186,7 +1200,7 @@ target_link_libraries(
          mbgl-vendor-unique_resource
          mbgl-vendor-vector-tile
          mbgl-vendor-wagyu
@@ -74,7 +75,7 @@ index 27026fe..ee61afe 100644
          $<$<BOOL:${MLN_WITH_METAL}>:mbgl-vendor-metal-cpp>
          $<IF:$<BOOL:${MLN_USE_RUST}>,mbgl-rustutils,mbgl-vendor-csscolorparser>
          $<$<BOOL:${MLN_TEXT_SHAPING_HARFBUZZ}>:mbgl-freetype>
-@@ -1229,10 +1239,13 @@ set(EXPORT_TARGETS
+@@ -1229,10 +1243,13 @@ set(EXPORT_TARGETS
      mbgl-vendor-unique_resource
      mbgl-vendor-vector-tile
      mbgl-vendor-wagyu
@@ -90,7 +91,7 @@ index 27026fe..ee61afe 100644
      list(APPEND EXPORT_TARGETS mbgl-rustutils rustutils)
  else()
 diff --git a/platform/default/src/mln/storage/database_file_source.cpp b/platform/default/src/mln/storage/database_file_source.cpp
-index 61d2ca6..83116ac 100644
+index 61d2ca66..83116acc 100644
 --- a/platform/default/src/mln/storage/database_file_source.cpp
 +++ b/platform/default/src/mln/storage/database_file_source.cpp
 @@ -72,6 +72,51 @@ public:
@@ -174,7 +175,7 @@ index 61d2ca6..83116ac 100644
  
      std::unique_ptr<OfflineDatabase> db;
 diff --git a/src/mln/gl/renderer_backend.cpp b/src/mln/gl/renderer_backend.cpp
-index 416c26f..b444581 100644
+index 416c26fc..38e62568 100644
 --- a/src/mln/gl/renderer_backend.cpp
 +++ b/src/mln/gl/renderer_backend.cpp
 @@ -129,13 +129,21 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
@@ -199,8 +200,18 @@ index 416c26f..b444581 100644
                    shaders::BuiltIn::LineShader,
                    shaders::BuiltIn::LineGradientShader,
                    shaders::BuiltIn::LinePatternShader,
+@@ -143,7 +151,9 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
+                   shaders::BuiltIn::LineGradientSDFShader,
+                   shaders::BuiltIn::LocationIndicatorShader,
+                   shaders::BuiltIn::LocationIndicatorTexturedShader,
++#if !defined(MBGL_LAYER_RASTER_DISABLE_ALL)
+                   shaders::BuiltIn::RasterShader,
++#endif
+                   shaders::BuiltIn::SymbolIconShader,
+                   shaders::BuiltIn::SymbolSDFShader,
+                   shaders::BuiltIn::SymbolTextAndIconShader>(shaders, programParameters);
 diff --git a/src/mln/map/map.cpp b/src/mln/map/map.cpp
-index eadc662..0592a3b 100644
+index eadc6625..0592a3b5 100644
 --- a/src/mln/map/map.cpp
 +++ b/src/mln/map/map.cpp
 @@ -42,14 +42,18 @@ Map::Map(RendererFrontend& frontend,
@@ -222,13 +233,43 @@ index eadc662..0592a3b 100644
      }
  }
  
+diff --git a/src/mln/renderer/render_orchestrator.cpp b/src/mln/renderer/render_orchestrator.cpp
+index 776aacf4..f5675fee 100644
+--- a/src/mln/renderer/render_orchestrator.cpp
++++ b/src/mln/renderer/render_orchestrator.cpp
+@@ -1148,15 +1148,13 @@ void RenderOrchestrator::onGlyphsError(const FontStack& fontStack,
+                                        std::exception_ptr error) {
+     MLN_TRACE_FUNC();
+ 
+-    std::stringstream ss;
+-    ss << "Failed to load glyph range ";
++    std::string errorDetail = "Failed to load glyph range ";
+     if (glyphRange.type == FontPBF) {
+-        ss << glyphRange.first << "-" << glyphRange.second;
++        errorDetail += util::toString(glyphRange.first) + "-" + util::toString(glyphRange.second);
+     } else {
+-        ss << (int)glyphRange.type << "(font file)";
++        errorDetail += util::toString(static_cast<int32_t>(glyphRange.type)) + "(font file)";
+     }
+-    ss << " for font stack " << fontStackToString(fontStack) << ":( " << util::toString(error) << ")";
+-    auto errorDetail = ss.str();
++    errorDetail += " for font stack " + fontStackToString(fontStack) + ":( " + util::toString(error) + ")";
+     Log::Error(Event::Style, errorDetail);
+     observer->onGlyphsError(fontStack, glyphRange, error);
+     observer->onResourceError(error);
 diff --git a/src/mln/renderer/render_source.cpp b/src/mln/renderer/render_source.cpp
-index fc0e7ca..542fb2e 100644
+index fc0e7cae..6fb24c03 100644
 --- a/src/mln/renderer/render_source.cpp
 +++ b/src/mln/renderer/render_source.cpp
-@@ -31,7 +31,11 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
+@@ -29,9 +29,17 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
+             // the TileSet isn't available yet, so we can't make different sources by format
+             return std::make_unique<RenderVectorSource>(staticImmutableCast<TileSource::Impl>(impl), threadPool);
          case SourceType::Raster:
++#if !defined(MBGL_LAYER_RASTER_DISABLE_ALL)
              return std::make_unique<RenderRasterSource>(staticImmutableCast<TileSource::Impl>(impl), threadPool);
++#else
++            return nullptr;
++#endif
          case SourceType::RasterDEM:
 +#if !defined(MBGL_LAYER_HILLSHADE_DISABLE_ALL) || !defined(MBGL_LAYER_COLOR_RELIEF_DISABLE_ALL)
              return std::make_unique<RenderRasterDEMSource>(staticImmutableCast<TileSource::Impl>(impl), threadPool);
@@ -238,7 +279,7 @@ index fc0e7ca..542fb2e 100644
          case SourceType::GeoJSON:
              return std::make_unique<RenderGeoJSONSource>(staticImmutableCast<GeoJSONSource::Impl>(impl), threadPool);
          case SourceType::Video:
-@@ -46,13 +50,25 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
+@@ -46,13 +54,25 @@ std::unique_ptr<RenderSource> RenderSource::create(const Immutable<Source::Impl>
                  return nullptr;
              }
          case SourceType::Image:
@@ -265,7 +306,7 @@ index fc0e7ca..542fb2e 100644
  
      // Not reachable, but placate GCC.
 diff --git a/src/mln/renderer/sources/render_vector_source.cpp b/src/mln/renderer/sources/render_vector_source.cpp
-index e3fe92a..c7db842 100644
+index e3fe92a7..c7db842b 100644
 --- a/src/mln/renderer/sources/render_vector_source.cpp
 +++ b/src/mln/renderer/sources/render_vector_source.cpp
 @@ -3,7 +3,9 @@
@@ -300,8 +341,61 @@ index e3fe92a..c7db842 100644
                         });
  }
  
+diff --git a/src/mln/sprite/sprite_parser.cpp b/src/mln/sprite/sprite_parser.cpp
+index 59f638dd..836dc48c 100644
+--- a/src/mln/sprite/sprite_parser.cpp
++++ b/src/mln/sprite/sprite_parser.cpp
+@@ -12,7 +12,6 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <limits>
+-#include <sstream>
+ #include <utility>
+ 
+ namespace mln {
+@@ -36,11 +35,11 @@ std::unique_ptr<style::Image> createStyleImage(const std::string& id,
+         std::cmp_greater_equal(srcY, static_cast<int32_t>(image.size.height)) ||
+         srcX + width > static_cast<int32_t>(image.size.width) ||
+         srcY + height > static_cast<int32_t>(image.size.height)) {
+-        std::ostringstream ss;
+-        ss << "Can't create image with invalid metrics: " << width << "x" << height << "@" << srcX << "," << srcY
+-           << " in " << image.size.width << "x" << image.size.height << "@" << util::toString(ratio) << "x"
+-           << " sprite";
+-        Log::Error(Event::Sprite, ss.str());
++        std::string errMsg = "Can't create image with invalid metrics: " + util::toString(width) + "x" +
++                             util::toString(height) + "@" + util::toString(srcX) + "," + util::toString(srcY) +
++                             " in " + util::toString(image.size.width) + "x" + util::toString(image.size.height) +
++                             "@" + util::toString(ratio) + "x sprite";
++        Log::Error(Event::Sprite, errMsg);
+         return nullptr;
+     }
+ 
+diff --git a/src/mln/style/conversion/geojson_options.cpp b/src/mln/style/conversion/geojson_options.cpp
+index 4226128d..cb465a15 100644
+--- a/src/mln/style/conversion/geojson_options.cpp
++++ b/src/mln/style/conversion/geojson_options.cpp
+@@ -159,16 +159,9 @@ std::optional<GeoJSONOptions> Converter<GeoJSONOptions>::operator()(const Conver
+                                    "contain a valid operator";
+                                return std::nullopt;
+                            }
+-                           std::stringstream ss;
+-                           // Reformulate reduce expression to [operator,
+-                           // ['accumulated'], ['get', key]] The reason to create
+-                           // expression via parsing string instead of invoking
+-                           // function createCompoundExpression is due to expression
+-                           // type disunity can’t be resolved with current logic of
+-                           // createCompoundExpression
+-                           ss << std::string(R"([")") << *reduceOp << std::string(R"(", ["accumulated"], ["get", ")")
+-                              << k << std::string(R"("]])");
+-                           reduce = expression::dsl::createExpression(ss.str().c_str());
++                           const std::string exprJson =
++                               std::string(R"([")") + *reduceOp + R"(", ["accumulated"], ["get", ")" + k + R"("]])";
++                           reduce = expression::dsl::createExpression(exprJson.c_str());
+                        }
+                        if (!reduce) {
+                            error.message =
 diff --git a/src/mln/style/conversion/property_value.cpp b/src/mln/style/conversion/property_value.cpp
-index b145e36..dd72f0f 100644
+index b145e360..dd72f0fa 100644
 --- a/src/mln/style/conversion/property_value.cpp
 +++ b/src/mln/style/conversion/property_value.cpp
 @@ -30,7 +30,12 @@ std::optional<PropertyValue<T>> Converter<PropertyValue<T>>::operator()(const Co
@@ -318,7 +412,7 @@ index b145e36..dd72f0f 100644
          std::optional<T> constant = convert<T>(value, error);
          if (!constant) {
 diff --git a/src/mln/style/conversion/source.cpp b/src/mln/style/conversion/source.cpp
-index 8412c51..2b27f63 100644
+index 8412c512..2b27f637 100644
 --- a/src/mln/style/conversion/source.cpp
 +++ b/src/mln/style/conversion/source.cpp
 @@ -75,6 +75,7 @@ std::optional<std::unique_ptr<Source>> convertRasterSource(const std::string& id
@@ -372,8 +466,126 @@ index 8412c51..2b27f63 100644
      } else {
          error.message = "invalid source type";
          return std::nullopt;
+diff --git a/src/mln/style/expression/parsing_context.cpp b/src/mln/style/expression/parsing_context.cpp
+index 4cf65dd7..fe33c27d 100644
+--- a/src/mln/style/expression/parsing_context.cpp
++++ b/src/mln/style/expression/parsing_context.cpp
+@@ -123,10 +123,12 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
+      {"boolean", Assertion::parse},
+      {"case", Case::parse},
+      {"coalesce", Coalesce::parse},
++#if !defined(MLN_DISABLE_EXTRA_EXPRESSIONS)
+      {"collator", CollatorExpression::parse},
+      {"distance", Distance::parse},
+      {"format", FormatExpression::parse},
++#endif
+      {"image", ImageExpression::parse},
+      {"interpolate", parseInterpolate},
+      {"interpolate-hcl", parseInterpolate},
+      {"interpolate-lab", parseInterpolate},
+@@ -135,7 +137,9 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
+      {"literal", Literal::parse},
+      {"match", parseMatch},
+      {"number", Assertion::parse},
++#if !defined(MLN_DISABLE_EXTRA_EXPRESSIONS)
+      {"number-format", NumberFormat::parse},
++#endif
+      {"object", Assertion::parse},
+      {"step", Step::parse},
+      {"string", Assertion::parse},
+@@ -145,7 +149,9 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
+      {"to-number", Coercion::parse},
+      {"to-string", Coercion::parse},
+      {"var", Var::parse},
++#if !defined(MLN_DISABLE_EXTRA_EXPRESSIONS)
+      {"within", Within::parse},
++#endif
+      {"index-of", IndexOf::parse},
+      {"slice", Slice::parse},
+      {"semiliteral", Semiliteral::parse}});
+diff --git a/src/mln/style/sources/geojson_source_impl.cpp b/src/mln/style/sources/geojson_source_impl.cpp
+index 0cfd4dfd..afdfa9fd 100644
+--- a/src/mln/style/sources/geojson_source_impl.cpp
++++ b/src/mln/style/sources/geojson_source_impl.cpp
+@@ -109,6 +109,7 @@ std::shared_ptr<GeoJSONData> GeoJSONData::create(const GeoJSON& geoJSON,
+                                                  std::shared_ptr<Scheduler> sequencedScheduler,
+                                                  const Immutable<GeoJSONOptions>& options) {
+     constexpr double scale = util::EXTENT / util::tileSize_D;
++#if !defined(MLN_DISABLE_SUPERCLUSTER)
+     if (options->cluster && geoJSON.is<Features>() && !geoJSON.get<Features>().empty()) {
+         mapbox::supercluster::Options clusterOptions;
+         clusterOptions.maxZoom = options->clusterMaxZoom;
+@@ -138,6 +139,7 @@ std::shared_ptr<GeoJSONData> GeoJSONData::create(const GeoJSON& geoJSON,
+         };
+         return std::shared_ptr<GeoJSONData>(new SuperclusterData(geoJSON.get<Features>(), clusterOptions));
+     }
++#endif
+ 
+     mapbox::geojsonvt::Options vtOptions;
+     vtOptions.maxZoom = options->maxzoom;
+diff --git a/src/mln/style/style_impl.cpp b/src/mln/style/style_impl.cpp
+index af17e726..31d796cd 100644
+--- a/src/mln/style/style_impl.cpp
++++ b/src/mln/style/style_impl.cpp
+@@ -303,11 +303,8 @@ Layer* Style::Impl::addLayer(std::unique_ptr<Layer> layer, const std::optional<s
+     // TODO: verify source
+     if (Source* source = sources.get(layer->getSourceID())) {
+         if (!source->supportsLayerType(layer->baseImpl->getTypeInfo())) {
+-            std::ostringstream message;
+-            message << "Layer '" << layer->getID() << "' is not compatible with source '" << layer->getSourceID()
+-                    << "'";
+-
+-            throw std::runtime_error(message.str());
++            throw std::runtime_error("Layer '" + layer->getID() + "' is not compatible with source '" +
++                                     layer->getSourceID() + "'");
+         }
+     }
+ 
+diff --git a/src/mln/text/language_tag.cpp b/src/mln/text/language_tag.cpp
+index 3cbf2eed..70cde8ad 100644
+--- a/src/mln/text/language_tag.cpp
++++ b/src/mln/text/language_tag.cpp
+@@ -13,8 +13,6 @@
+ #pragma warning(pop)
+ #endif
+ 
+-#include <sstream>
+-
+ /*
+  ABNF for BCP 47 from: https://tools.ietf.org/html/bcp47
+ 
+@@ -193,22 +191,18 @@ LanguageTag::LanguageTag(std::optional<std::string> language_,
+       region(std::move(region_)) {}
+ 
+ std::string LanguageTag::toBCP47() const {
+-    std::stringstream bcp47;
+     if (!language) {
+-        // BCP 47 requires a language, but we're matching implementations that
+-        // accept "" to mean something like "default"
+-        return bcp47.str();
+-    } else {
+-        bcp47 << *language;
++        return {};
+     }
+-
++    std::string bcp47 = *language;
+     if (script) {
+-        bcp47 << "-" << *script;
++        bcp47 += '-';
++        bcp47 += *script;
+     }
+-
+     if (region) {
+-        bcp47 << "-" << *region;
++        bcp47 += '-';
++        bcp47 += *region;
+     }
+-    return bcp47.str();
++    return bcp47;
+ }
+ } // end namespace mln
 diff --git a/src/mln/tile/custom_vector_tile.cpp b/src/mln/tile/custom_vector_tile.cpp
-index bd2768b..1f361e9 100644
+index bd2768b4..1f361e98 100644
 --- a/src/mln/tile/custom_vector_tile.cpp
 +++ b/src/mln/tile/custom_vector_tile.cpp
 @@ -1,5 +1,7 @@
@@ -397,7 +609,7 @@ index bd2768b..1f361e9 100644
          default:
              assert(false && "Unhandled TileDataFormat");
 diff --git a/src/mln/tile/vector_mvt_tile_data.cpp b/src/mln/tile/vector_mvt_tile_data.cpp
-index 3bd4d71..c9907d8 100644
+index a9f4bb03..a2e49fc1 100644
 --- a/src/mln/tile/vector_mvt_tile_data.cpp
 +++ b/src/mln/tile/vector_mvt_tile_data.cpp
 @@ -4,7 +4,7 @@
@@ -409,8 +621,88 @@ index 3bd4d71..c9907d8 100644
  #include <mlt/decoder.hpp>
  #endif
  
+diff --git a/src/mln/util/logging.cpp b/src/mln/util/logging.cpp
+index 99a7f82a..93041b06 100644
+--- a/src/mln/util/logging.cpp
++++ b/src/mln/util/logging.cpp
+@@ -8,8 +8,8 @@
+ #include <cstdio>
+ #include <cstdarg>
+ #include <exception>
+-#include <sstream>
+ #include <mutex>
++#include <string>
+ 
+ namespace mln {
+ 
+@@ -98,20 +98,26 @@ void Log::record(EventSeverity severity,
+         return;
+     }
+ 
+-    std::stringstream logStream;
+-
+-    logStream << "{" << threadName.value_or(platform::getCurrentThreadName()) << "}";
+-    logStream << "[" << Enum<Event>::toString(event) << "]";
++    std::string logLine;
++    logLine.reserve(msg.size() + 64);
++    logLine += '{';
++    logLine += threadName.value_or(platform::getCurrentThreadName());
++    logLine += "}[" ;
++    logLine += Enum<Event>::toString(event);
++    logLine += ']';
+ 
+     if (code >= 0) {
+-        logStream << "(" << code << ")";
++        char codeBuf[32];
++        const int n = std::snprintf(codeBuf, sizeof(codeBuf), "(%lld)", static_cast<long long>(code));
++        if (n > 0) logLine.append(codeBuf, static_cast<std::size_t>(n));
+     }
+ 
+     if (!msg.empty()) {
+-        logStream << ": " << msg;
++        logLine += ": ";
++        logLine += msg;
+     }
+ 
+-    platformRecord(severity, logStream.str());
++    platformRecord(severity, logLine);
+ }
+ 
+ } // namespace mln
+diff --git a/vendor/csscolorparser/csscolorparser.cpp b/vendor/csscolorparser/csscolorparser.cpp
+index c7195ae6..4f721363 100644
+--- a/vendor/csscolorparser/csscolorparser.cpp
++++ b/vendor/csscolorparser/csscolorparser.cpp
+@@ -26,7 +26,6 @@
+ 
+ #include <cstdint>
+ #include <vector>
+-#include <sstream>
+ #include <algorithm>
+ 
+ namespace CSSColorParser {
+@@ -168,10 +167,15 @@ float css_hue_to_rgb(float m1, float m2, float h) {
+ 
+ std::vector<std::string> split(const std::string& s, char delim) {
+     std::vector<std::string> elems;
+-    std::stringstream ss(s);
+-    std::string item;
+-    while (std::getline(ss, item, delim)) {
+-        elems.push_back(item);
++    std::size_t start = 0;
++    while (start < s.size()) {
++        const std::size_t pos = s.find(delim, start);
++        if (pos == std::string::npos) {
++            elems.push_back(s.substr(start));
++            break;
++        }
++        elems.push_back(s.substr(start, pos - start));
++        start = pos + 1;
+     }
+     return elems;
+ }
 diff --git a/vendor/sqlite.cmake b/vendor/sqlite.cmake
-index f0efcf2..7bf13e9 100644
+index f0efcf2a..8df9e8c5 100644
 --- a/vendor/sqlite.cmake
 +++ b/vendor/sqlite.cmake
 @@ -29,6 +29,50 @@ target_compile_definitions(

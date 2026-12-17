@@ -72,7 +72,7 @@ function(mln_ffi_bundle_clang_cxx_runtime target notice)
 endfunction()
 
 set(MLN_FFI_MAPLIBRE_STATIC_ARCHIVE_DEPENDENCIES mbgl-core
-    mbgl-vendor-csscolorparser mbgl-vendor-parsedate mbgl-vendor-sqlite)
+    mbgl-vendor-csscolorparser mbgl-vendor-parsedate)
 
 function(mln_ffi_append_existing_targets out_var)
   set(MLN_FFI_TARGETS "${${out_var}}")
@@ -88,8 +88,13 @@ function(mln_ffi_complete_static_dependencies_for_target out_var)
   set(MLN_FFI_COMPLETE_STATIC_DEPENDENCIES
       ${MLN_FFI_MAPLIBRE_STATIC_ARCHIVE_DEPENDENCIES})
   mln_ffi_append_existing_targets(
-    MLN_FFI_COMPLETE_STATIC_DEPENDENCIES mbgl-vendor-nunicode mbgl-freetype
-    mbgl-harfbuzz mlt-cpp fastpfor-lib)
+    MLN_FFI_COMPLETE_STATIC_DEPENDENCIES
+    mbgl-vendor-sqlite
+    mbgl-vendor-nunicode
+    mbgl-freetype
+    mbgl-harfbuzz
+    mlt-cpp
+    fastpfor-lib)
 
   get_target_property(MLN_FFI_PLATFORM_STATIC_DEPENDENCIES
                       mln_ffi_platform_dependencies MLN_FFI_STATIC_ARCHIVES)

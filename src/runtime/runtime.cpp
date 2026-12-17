@@ -29,13 +29,13 @@
 #include <mln/storage/offline.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/storage/response.hpp>
+#if !defined(__ANDROID__)
 #include <mln/storage/sqlite3.hpp>
+#endif
 #include <mln/util/client_options.hpp>
 #include <mln/util/expected.hpp>
 #include <mln/util/geo.hpp>
 #include <mln/util/run_loop.hpp>
-
-#include "runtime/runtime.hpp"
 
 #include "completion/completion.hpp"
 #include "completion/completion_result.hpp"
@@ -51,6 +51,7 @@
 #include "resources/custom_resource_provider.hpp"
 #include "resources/resource_transform.hpp"
 #include "resources/url_rules.hpp"
+#include "runtime/runtime.hpp"
 #include "testing/sync_point.hpp"
 #include "wake/wake.hpp"
 
@@ -1892,6 +1893,11 @@ auto validate_offline_side_database_path(mln_buffer_view side_database_path)
     );
     return MLN_STATUS_INVALID_ARGUMENT;
   }
+#if defined(__ANDROID__)
+  static_cast<void>(side_database_path);
+  set_thread_error("offline region database merge is disabled on Android");
+  return MLN_STATUS_UNSUPPORTED;
+#else
   const auto side_database =
     mapbox::sqlite::Database::tryOpen(path, mapbox::sqlite::ReadOnly);
   if (std::holds_alternative<mapbox::sqlite::Exception>(side_database)) {
@@ -1901,6 +1907,7 @@ auto validate_offline_side_database_path(mln_buffer_view side_database_path)
     return MLN_STATUS_INVALID_ARGUMENT;
   }
   return MLN_STATUS_OK;
+#endif
 }
 
 }  // namespace

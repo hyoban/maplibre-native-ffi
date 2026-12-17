@@ -6,8 +6,19 @@
 -keepclassmembernames class org.maplibre.nativeffi.internal.c.Jni { native <methods>; }
 -keepnames class org.maplibre.nativeffi.internal.memory.NativeMemory
 -keepclassmembernames class org.maplibre.nativeffi.internal.memory.NativeMemory { native <methods>; }
--keepnames class org.maplibre.nativeffi.internal.c.Upcalls
--keepclassmembernames class org.maplibre.nativeffi.internal.c.Upcalls { public static <methods>; }
+-keep class org.maplibre.nativeffi.internal.c.Upcalls {
+  public static void completion(long, long);
+  public static void completionRelease(long);
+  public static void releaseRoot(long);
+  public static void logHandlerCallback(long, int, int, long, long);
+  public static void resourceRequestCancelHandlerCallback(long, long);
+  public static void runtimeEventHandlerCallback(long, long);
+  public static void resourceProviderCallback(long, long, long);
+  public static void wakeCallback(long);
+  public static void queueLockLock(long);
+  public static void queueLockUnlock(long);
+  public static void cameraTransitionHandlerCallback(long, long);
+}
 -keepnames class org.maplibre.nativeffi.internal.c.ThreadedUpcalls
 -keepclassmembernames class org.maplibre.nativeffi.internal.c.ThreadedUpcalls { public static <methods>; }
 -keep class org.maplibre.android.text.LocalGlyphRasterizer { *; }

@@ -72,8 +72,8 @@ function(mln_ffi_add_maplibre_native)
       # built as a static library. It is an implementation detail of the C API.
       target_compile_definitions(mbgl-vendor-nunicode PRIVATE NU_EXPORT=)
     endif()
+    include("${MLN_FFI_SOURCE_DIR}/vendor/sqlite.cmake")
   endif()
-  include("${MLN_FFI_SOURCE_DIR}/vendor/sqlite.cmake")
 
   set(MLN_FFI_SOURCE_DIR "${MLN_FFI_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()

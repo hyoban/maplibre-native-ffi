@@ -131,10 +131,17 @@ androidTargets.forEach { target ->
         }
         val methodsStart = raw.indexOf("const JNINativeMethod mln_jni_methods[]")
         val upcallsStart = raw.indexOf("static mln_jni_upcall ", methodsStart)
+        var upcallsBlock = raw.substring(upcallsStart)
+        if ("mln_resource_transform_request_release" !in exported) {
+          upcallsBlock =
+            upcallsBlock
+              .replace("  &mln_jni_resourceTransformCallback_upcall,\n", "")
+              .replace("  (void*)mln_jni_resourceTransformCallback,\n", "")
+        }
         val filtered =
           raw.substring(0, methodsStart) +
             filterTable(raw.substring(methodsStart, upcallsStart)) +
-            raw.substring(upcallsStart)
+            upcallsBlock
         slimOut.writeText(filtered)
       }
       executable(ndkCompiler.get().asFile)
@@ -159,7 +166,9 @@ androidTargets.forEach { target ->
         "-L${installDir.resolve("lib")}",
         "-lmaplibre-native-c",
         "-llog",
+        "-ldl",
         "-fuse-ld=lld",
+        "-Wl,--no-undefined",
         "-Wl,--gc-sections",
         "-Wl,--icf=all",
         "-Wl,-s",

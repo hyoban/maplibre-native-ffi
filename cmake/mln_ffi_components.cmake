@@ -116,16 +116,16 @@ function(mln_ffi_add_core_components target)
       NOTICES
       "${vendor}/nunicode/LICENSE"
       nunicode.txt)
+    mln_ffi_add_component(
+      ${target}
+      sqlite
+      https://sqlite.org
+      blessing
+      SOURCE
+      "${vendor}/sqlite"
+      PARENT
+      maplibre-native)
   endif()
-  mln_ffi_add_component(
-    ${target}
-    sqlite
-    https://sqlite.org
-    blessing
-    SOURCE
-    "${vendor}/sqlite"
-    PARENT
-    maplibre-native)
   if(MLN_WITH_MLT)
     mln_ffi_add_component(
       ${target}

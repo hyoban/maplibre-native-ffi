@@ -226,8 +226,10 @@ function(mln_ffi_configure_c_api_implementation target)
 
   target_link_libraries(
     ${target}
-    PRIVATE Mapbox::Map mbgl-vendor-boost mbgl-vendor-pmtiles mbgl-vendor-sqlite
-  )
+    PRIVATE Mapbox::Map mbgl-vendor-boost mbgl-vendor-pmtiles)
+  if(TARGET mbgl-vendor-sqlite)
+    target_link_libraries(${target} PRIVATE mbgl-vendor-sqlite)
+  endif()
   if(TARGET mbgl-vendor-nunicode)
     target_link_libraries(${target} PRIVATE mbgl-vendor-nunicode)
   endif()

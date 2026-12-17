@@ -75,20 +75,14 @@ function(mln_ffi_configure_platform_support target)
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/monotonic_timer.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/gfx/headless_backend.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/layermanager/layer_manager.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/database_file_source.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/file_source_request.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/local_file_request.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/main_resource_loader.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/mbtiles_file_source.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/offline.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/offline_database.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/offline_download.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/online_file_source.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/sqlite3.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/platform/time.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/compression.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/filesystem.cpp
-      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/utf.cpp)
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/filesystem.cpp)
 
   get_target_property(
     MLN_FFI_DEFAULT_LOGGING_STDERR mln_ffi_platform_dependencies
@@ -107,10 +101,16 @@ function(mln_ffi_configure_platform_support target)
 
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
     list(
-      APPEND MLN_FFI_VENDOR_PLATFORM_SOURCES
+      APPEND
+      MLN_FFI_VENDOR_PLATFORM_SOURCES
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/asset_file_source.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/database_file_source.cpp
       ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/local_file_source.cpp
-    )
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/mbtiles_file_source.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/offline_database.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/offline_download.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/storage/sqlite3.cpp
+      ${MLN_FFI_SOURCE_DIR}/platform/default/src/mln/util/utf.cpp)
   endif()
 
   if(MLN_WITH_PMTILES)

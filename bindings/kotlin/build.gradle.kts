@@ -136,6 +136,11 @@ kotlin {
 
     compilerOptions {
       jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.android.release.get()))
+      freeCompilerArgs.addAll(
+        "-Xno-param-assertions",
+        "-Xno-call-assertions",
+        "-Xno-receiver-assertions",
+      )
     }
   }
 

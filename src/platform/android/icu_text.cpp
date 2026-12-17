@@ -9,6 +9,7 @@
 #include <mln/text/bidi.hpp>
 #include <mln/util/i18n.hpp>
 #include <mln/util/platform.hpp>
+#include <mln/util/utf.hpp>
 
 #include <dlfcn.h>
 #include <jni.h>
@@ -615,5 +616,61 @@ auto BiDi::getLine(std::size_t start, std::size_t end) -> std::u16string {
   }
   return outputText;
 }
+
+namespace util {
+
+auto convertUTF8ToUTF16(const std::string& str) -> std::u16string {
+  if (str.empty()) return {};
+  const auto& api = icu();
+  if (!api.ready) {
+    std::u16string out;
+    out.reserve(str.size());
+    for (unsigned char c : str) out.push_back(static_cast<char16_t>(c));
+    return out;
+  }
+  UErrorCode err = kUZeroError;
+  int32_t u16_len = 0;
+  api.u_strFromUTF8(
+    nullptr, 0, &u16_len, str.data(), static_cast<int32_t>(str.size()), &err
+  );
+  if (err != kUBufferOverflowError && u_failed(err)) return {};
+  std::u16string u16(static_cast<std::size_t>(u16_len), u'\0');
+  err = kUZeroError;
+  api.u_strFromUTF8(
+    u16.data(), u16_len, &u16_len, str.data(), static_cast<int32_t>(str.size()),
+    &err
+  );
+  if (u_failed(err)) return {};
+  u16.resize(static_cast<std::size_t>(u16_len));
+  return u16;
+}
+
+auto convertUTF16ToUTF8(const std::u16string& str) -> std::string {
+  if (str.empty()) return {};
+  const auto& api = icu();
+  if (!api.ready) {
+    std::string out;
+    out.reserve(str.size());
+    for (char16_t c : str) out.push_back(static_cast<char>(c & 0x7Fu));
+    return out;
+  }
+  UErrorCode err = kUZeroError;
+  int32_t u8_len = 0;
+  api.u_strToUTF8(
+    nullptr, 0, &u8_len, str.data(), static_cast<int32_t>(str.size()), &err
+  );
+  if (err != kUBufferOverflowError && u_failed(err)) return {};
+  std::string u8(static_cast<std::size_t>(u8_len), '\0');
+  err = kUZeroError;
+  api.u_strToUTF8(
+    u8.data(), u8_len, &u8_len, str.data(), static_cast<int32_t>(str.size()),
+    &err
+  );
+  if (u_failed(err)) return {};
+  u8.resize(static_cast<std::size_t>(u8_len));
+  return u8;
+}
+
+}  // namespace util
 
 }  // namespace mln

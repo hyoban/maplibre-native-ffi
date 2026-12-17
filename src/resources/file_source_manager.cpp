@@ -62,6 +62,7 @@ auto FileSourceManager::get() noexcept -> FileSourceManager* {
           );
         }
       );
+#if !defined(__ANDROID__)
       manager.registerFileSourceFactory(
         FileSourceType::Mbtiles,
         [](
@@ -73,6 +74,7 @@ auto FileSourceManager::get() noexcept -> FileSourceManager* {
           );
         }
       );
+#endif
       manager.registerFileSourceFactory(
         FileSourceType::Pmtiles,
         [](
